@@ -218,9 +218,10 @@ internal static class HostLocator
         return new AgentHostInfo("Claude Code", found, exe, installDir, dataDir, source, detail);
     }
 
-    private static string FindClaudeCli()
+    private static string FindClaudeCli() => FindCliByNames(new[] { "claude.exe", "claude.cmd", "claude.ps1" }, "claude.cmd");
+
+    private static string FindCliByNames(string[] names, string npmCmd)
     {
-        string[] names = { "claude.exe", "claude.cmd", "claude.ps1" };
         string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
         foreach (string dir in pathEnv.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
         {
@@ -234,9 +235,62 @@ internal static class HostLocator
                 catch { }
             }
         }
-        string npmGlobal = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm", "claude.cmd");
+        string npmGlobal = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm", npmCmd);
         if (File.Exists(npmGlobal)) return npmGlobal;
         return "";
+    }
+
+    public static AgentHostInfo LocateOpenCode(string? manualDataDir = null)
+    {
+        string user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string dataDir;
+        string source;
+        if (!string.IsNullOrWhiteSpace(manualDataDir))
+        {
+            dataDir = manualDataDir.Trim();
+            source = "手动指定";
+        }
+        else
+        {
+            string? xdg = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+            if (!string.IsNullOrWhiteSpace(xdg))
+            {
+                dataDir = Path.Combine(xdg.Trim(), "opencode");
+                source = "XDG_CONFIG_HOME";
+            }
+            else
+            {
+                dataDir = Path.Combine(user, ".config", "opencode");
+                source = Directory.Exists(dataDir) ? "默认目录" : "默认目录(将自动创建)";
+            }
+        }
+        string exe = FindCliByNames(new[] { "opencode.exe", "opencode.cmd" }, "opencode.cmd");
+        string installDir = !string.IsNullOrEmpty(exe) ? (Path.GetDirectoryName(exe) ?? "") : dataDir;
+        bool found = !string.IsNullOrEmpty(exe) || Directory.Exists(dataDir);
+        string detail = found ? $"[{source}] {dataDir}" : $"未检测到 ~/.config/opencode，点击一键集成将自动初始化到 {dataDir}";
+        return new AgentHostInfo("OpenCode", found, exe, installDir, dataDir, source, detail);
+    }
+
+    public static AgentHostInfo LocateZcode(string? manualDataDir = null)
+    {
+        string user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string dataDir;
+        string source;
+        if (!string.IsNullOrWhiteSpace(manualDataDir))
+        {
+            dataDir = manualDataDir.Trim();
+            source = "手动指定";
+        }
+        else
+        {
+            dataDir = Path.Combine(user, ".zcode");
+            source = Directory.Exists(dataDir) ? "默认目录" : "默认目录(将自动创建)";
+        }
+        string exe = FindCliByNames(new[] { "zcode.exe", "zcode.cmd" }, "zcode.cmd");
+        string installDir = !string.IsNullOrEmpty(exe) ? (Path.GetDirectoryName(exe) ?? "") : dataDir;
+        bool found = !string.IsNullOrEmpty(exe) || Directory.Exists(dataDir);
+        string detail = found ? $"[{source}] {dataDir}" : $"未检测到 ~/.zcode，点击一键集成将自动初始化到 {dataDir}";
+        return new AgentHostInfo("ZCode", found, exe, installDir, dataDir, source, detail);
     }
 
     public static AgentHostInfo LocateDoubao(string? manualInstallDir = null)

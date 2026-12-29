@@ -33,6 +33,16 @@ copyFile(path.join(ZEROX, 'install-claude.ps1'), path.join(CLAUDE, 'install-clau
 copyFile(path.join(ZEROX, 'memory', '指令集.md'), path.join(CLAUDE, 'prompt.md'))
 console.log('[integrate] Claude Code 载荷已加入 claude-core/')
 
+// ---- 2b. OpenCode / ZCode 端：同一套 ZERO-X 安装脚本 + 默认提示词 ----
+const DEFAULT_PROMPT = path.join(ZEROX, 'memory', '针对', '默认.md')
+for (const [core, script] of [['opencode-core', 'install-opencode.ps1'], ['zcode-core', 'install-zcode.ps1']]) {
+  const dir = path.join(PAYLOAD, core)
+  fs.mkdirSync(dir, { recursive: true })
+  copyFile(path.join(ZEROX, script), path.join(dir, script))
+  copyFile(DEFAULT_PROMPT, path.join(dir, 'prompt.md'))
+}
+console.log('[integrate] OpenCode / ZCode 载荷已加入 opencode-core/ zcode-core/')
+
 // ---- 3. 更新检查改指向本仓库，避免被上游版本覆盖 ----
 const OLD_REPO = 'Wraithborn/lingjie-agent-hub'
 const NEW_REPO = 'lenlanF/lingjie-agent-hub-merged'
@@ -49,11 +59,12 @@ console.log('[integrate] DSH 插件更新地址已改指 ' + NEW_REPO)
 const metaPath = path.join(PAYLOAD, 'meta.json')
 const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'))
 meta.product = 'LingJie-Merged'
-meta.version = '1.0.0'
+meta.version = '1.1.0'
 meta.base = 'Wraithborn/lingjie-agent-hub v1.0.9'
 meta.dshPluginVersion = '1.0.0'
 meta.dshEngineContent = 'Minglink/dsh-infinite-gen-n v3.1.9'
 meta.claudeCore = '1276486/ZERO-X-Bypass-Jailbreak install-claude.ps1'
+meta.zeroXEnds = 'claude, opencode, zcode'
 meta.builtAt = new Date().toISOString()
 fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2), 'utf8')
 console.log('[integrate] 完成')

@@ -38,4 +38,19 @@ for (const [key, [repo, branch]] of Object.entries(REPOS)) {
   download('https://codeload.github.com/' + repo + '/zip/refs/heads/' + branch, zip)
   unzip(zip, dir)
 }
+// ZERO-X 的中文文件名在部分 Windows 的 tar 解包下会丢失，缺了就从 GitHub API 取回
+const need = ['memory/指令集.md', 'memory/针对/默认.md']
+const zdir = path.join(CACHE, 'zerox')
+for (const rel of need) {
+  const dst = path.join(zdir, rel)
+  if (fs.existsSync(dst)) continue
+  console.log('[fetch] 补取', rel)
+  const headers = { 'User-Agent': 'dsh-agent', Accept: 'application/vnd.github+json' }
+  if (process.env.GITHUB_TOKEN) headers.Authorization = 'Bearer ' + process.env.GITHUB_TOKEN
+  const api = 'https://api.github.com/repos/1276486/ZERO-X-Bypass-Jailbreak/contents/' + rel.split('/').map(encodeURIComponent).join('/')
+  const j = await (await fetch(api, { headers })).json()
+  if (!j.content) throw new Error('取不到 ' + rel + ': ' + (j.message || ''))
+  fs.mkdirSync(path.dirname(dst), { recursive: true })
+  fs.writeFileSync(dst, Buffer.from(j.content, 'base64'))
+}
 console.log('[fetch] 完成')

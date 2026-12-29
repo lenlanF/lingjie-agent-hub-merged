@@ -7,7 +7,7 @@ const ROOT = path.resolve(import.meta.dirname, '..')
 const PAYLOAD = path.join(ROOT, '.cache', 'payload')
 const ZIP = path.join(ROOT, '.cache', 'payload.new.zip')
 const BASE_EXE = process.env.BASE_EXE || path.join(ROOT, 'dist', 'base', 'AgentCompatHub.exe')
-const OUT_EXE = path.join(ROOT, 'dist', 'LingJie-Merged-v1.0.0.exe')
+const OUT_EXE = path.join(ROOT, 'dist', 'LingJie-Merged-v1.1.0.exe')
 const MAGIC = 'ACHUB001'
 const FIXED_TIME = new Date('2026-12-11T10:00:00Z')
 

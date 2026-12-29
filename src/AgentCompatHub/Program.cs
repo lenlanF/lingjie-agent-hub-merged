@@ -45,12 +45,16 @@ internal static class Program
                 var rAgy = integrators.CheckAntigravity(Log);
                 var rReg = integrators.CheckAntigravityRegion(Log);
                 var rClaude = integrators.CheckClaude(Log);
+                var rOpenCode = integrators.CheckOpenCode(Log);
+                var rZcode = integrators.CheckZcode(Log);
 
                 sb.AppendLine($"CHECK_DSH={rDsh.Success} | {rDsh.Summary}");
                 sb.AppendLine($"CHECK_WB={rWb.Success} | {rWb.Summary}");
                 sb.AppendLine($"CHECK_AGY={rAgy.Success} | {rAgy.Summary}");
                 sb.AppendLine($"CHECK_REGION={rReg.Success} | {rReg.Summary}");
                 sb.AppendLine($"CHECK_CLAUDE={rClaude.Success} | {rClaude.Summary}");
+                sb.AppendLine($"CHECK_OPENCODE={rOpenCode.Success} | {rOpenCode.Summary}");
+                sb.AppendLine($"CHECK_ZCODE={rZcode.Success} | {rZcode.Summary}");
 
                 string reportFile = Path.Combine(Path.GetDirectoryName(exePath)!, "self-check-report.txt");
                 File.WriteAllText(reportFile, sb.ToString(), new UTF8Encoding(false));

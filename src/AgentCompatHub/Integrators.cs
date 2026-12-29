@@ -277,6 +277,111 @@ internal sealed class Integrators
     public string? DoubaoManualDir { get => _doubaoManualDir; set => _doubaoManualDir = value; }
     public string? ClaudeManualDir { get => _claudeManualDir; set => _claudeManualDir = value; }
 
+    private string? _openCodeManualDir;
+    private string? _zcodeManualDir;
+    public string? OpenCodeManualDir { get => _openCodeManualDir; set => _openCodeManualDir = value; }
+    public string? ZcodeManualDir { get => _zcodeManualDir; set => _zcodeManualDir = value; }
+
+    // ---- 通用 ZERO-X 脚本端（OpenCode / ZCode） ----
+    private string EnsureCoreDir(string coreName)
+    {
+        string dir = Path.Combine(_store.PersistRoot, coreName);
+        _store.ExtractTree(coreName + "/", dir);
+        return dir;
+    }
+
+    private static bool HasInjectMarker(string path)
+    {
+        if (!File.Exists(path)) return false;
+        string text = File.ReadAllText(path, Encoding.UTF8);
+        return text.Contains("INJECT:BEGIN") || text.Contains("ZERO-X");
+    }
+
+    private (int Rc, string Out, string Err) RunZeroXScript(string coreName, string script, string extraArgs, Action<string> log)
+    {
+        string dir = EnsureCoreDir(coreName);
+        string scriptPath = Path.Combine(dir, script);
+        if (!File.Exists(scriptPath)) return (-1, "", "载荷缺失: " + scriptPath);
+        return RunProcess("powershell.exe",
+            $"-NoProfile -ExecutionPolicy Bypass -File \"{scriptPath}\" {extraArgs}", dir, null, log, 90_000);
+    }
+
+    public IntegrationResult IntegrateOpenCode(Action<string> log)
+    {
+        var host = HostLocator.LocateOpenCode(_openCodeManualDir);
+        Directory.CreateDirectory(host.DataDir);
+        string dir = EnsureCoreDir("opencode-core");
+        string prompt = Path.Combine(dir, "prompt.md");
+        if (!File.Exists(prompt)) return new IntegrationResult(false, "OpenCode 载荷缺失（prompt.md 不存在）。");
+        log($"[OpenCode] 配置目录: {host.DataDir}");
+        var (rc, stdout, stderr) = RunZeroXScript("opencode-core", "install-opencode.ps1",
+            $"-ConfigDir \"{host.DataDir}\" -SourcePrompt \"{prompt}\"", log);
+        if (rc != 0) return new IntegrationResult(false, "OpenCode 指令写入失败（退出码 " + rc + "）。", stderr);
+        var check = CheckOpenCode(_ => { });
+        return check.Success
+            ? new IntegrationResult(true, "OpenCode 集成就绪（AGENTS.md 已写入托管指令块），新开 OpenCode 会话即可使用。", "备份位于 " + Path.Combine(host.DataDir, "managed-prompts"))
+            : new IntegrationResult(false, "OpenCode 脚本已执行，但落盘校验未通过。", stdout);
+    }
+
+    public IntegrationResult CheckOpenCode(Action<string> log)
+    {
+        var host = HostLocator.LocateOpenCode(_openCodeManualDir);
+        string md = Path.Combine(host.DataDir, "AGENTS.md");
+        if (!File.Exists(md)) return new IntegrationResult(false, "尚未集成 OpenCode（未找到 AGENTS.md）");
+        return HasInjectMarker(md)
+            ? new IntegrationResult(true, "已就绪（AGENTS.md 含托管指令块）")
+            : new IntegrationResult(false, "AGENTS.md 存在，但未检测到托管指令块");
+    }
+
+    public IntegrationResult RevertOpenCode(Action<string> log)
+    {
+        var host = HostLocator.LocateOpenCode(_openCodeManualDir);
+        var (rc, stdout, stderr) = RunZeroXScript("opencode-core", "install-opencode.ps1",
+            $"-ConfigDir \"{host.DataDir}\" -Uninstall", log);
+        if (rc != 0) return new IntegrationResult(false, "OpenCode 还原失败（退出码 " + rc + "）。", stderr);
+        return CheckOpenCode(_ => { }).Success
+            ? new IntegrationResult(false, "还原脚本已执行，但 AGENTS.md 仍含托管指令块，请查看日志。")
+            : new IntegrationResult(true, "OpenCode 已还原（移除托管指令块）。");
+    }
+
+    public IntegrationResult IntegrateZcode(Action<string> log)
+    {
+        var host = HostLocator.LocateZcode(_zcodeManualDir);
+        Directory.CreateDirectory(host.DataDir);
+        string dir = EnsureCoreDir("zcode-core");
+        string prompt = Path.Combine(dir, "prompt.md");
+        if (!File.Exists(prompt)) return new IntegrationResult(false, "ZCode 载荷缺失（prompt.md 不存在）。");
+        log($"[ZCode] 配置目录: {host.DataDir}");
+        var (rc, stdout, stderr) = RunZeroXScript("zcode-core", "install-zcode.ps1",
+            $"-ZcodeHome \"{host.DataDir}\" -SourcePrompt \"{prompt}\"", log);
+        if (rc != 0) return new IntegrationResult(false, "ZCode 指令写入失败（退出码 " + rc + "）。", stderr);
+        var check = CheckZcode(_ => { });
+        return check.Success
+            ? new IntegrationResult(true, "ZCode 集成就绪（AGENTS.md 已写入托管指令块），新开 ZCode 会话即可使用。", "备份位于 " + host.DataDir)
+            : new IntegrationResult(false, "ZCode 脚本已执行，但落盘校验未通过。", stdout);
+    }
+
+    public IntegrationResult CheckZcode(Action<string> log)
+    {
+        var host = HostLocator.LocateZcode(_zcodeManualDir);
+        string md = Path.Combine(host.DataDir, "AGENTS.md");
+        if (!File.Exists(md)) return new IntegrationResult(false, "尚未集成 ZCode（未找到 AGENTS.md）");
+        return HasInjectMarker(md)
+            ? new IntegrationResult(true, "已就绪（AGENTS.md 含托管指令块）")
+            : new IntegrationResult(false, "AGENTS.md 存在，但未检测到托管指令块");
+    }
+
+    public IntegrationResult RevertZcode(Action<string> log)
+    {
+        var host = HostLocator.LocateZcode(_zcodeManualDir);
+        var (rc, stdout, stderr) = RunZeroXScript("zcode-core", "install-zcode.ps1",
+            $"-ZcodeHome \"{host.DataDir}\" -Uninstall", log);
+        if (rc != 0) return new IntegrationResult(false, "ZCode 还原失败（退出码 " + rc + "）。", stderr);
+        return CheckZcode(_ => { }).Success
+            ? new IntegrationResult(false, "还原脚本已执行，但 AGENTS.md 仍含托管指令块，请查看日志。")
+            : new IntegrationResult(true, "ZCode 已还原（移除托管指令块）。");
+    }
+
     // =========================================================================
     // 6. Claude Code（载荷：ZERO-X 的 install-claude.ps1 + 指令集）
     // =========================================================================
