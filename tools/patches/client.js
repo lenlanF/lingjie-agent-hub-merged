@@ -501,10 +501,18 @@ window.__ModuleLoader__.load({
         } catch {} finally { setToggling(false) }
       }, [enabled, toggling])
 
+      const [panelOpen, setPanelOpen] = useState(false)
+
       const openPanel = useCallback(() => {
-        const entry = document.querySelector('[data-slot="sidebar.panellist"] button[aria-label="零界"]') ||
-                      document.querySelector('[data-slot="sidebar.panellist"] [data-entry="dsh-reverse-suite"]')
-        if (entry && typeof entry.click === 'function') entry.click()
+        // 宿主侧栏行的真实 DOM 是 button[aria-label="零界"]（见 PanelRow.tsx），
+        // 老选择器找的 [data-slot="sidebar.panellist"] 在渲染器里并不存在。
+        const candidates = Array.from(document.querySelectorAll('button[aria-label]'))
+          .filter((b) => (b.getAttribute('aria-label') || '').trim() === '零界')
+        for (const b of candidates) {
+          if (b.offsetParent !== null && typeof b.click === 'function') { b.click(); return }
+        }
+        // 侧栏折叠 / 面板未固定时，直接弹出独立配置浮层，保证一定能打开
+        setPanelOpen(true)
       }, [])
 
       const tone = failed ? BAD : (!enabled ? DIM : (hasUpdate ? OK : CYAN))
@@ -539,7 +547,46 @@ window.__ModuleLoader__.load({
             border: `1px solid ${LINE}`, background: CARD, color: DIM,
             fontFamily: FONT, fontSize: 12, fontWeight: 700, lineHeight: 1, cursor: 'pointer'
           }
-        }, '⚙')
+        }, '⚙'),
+        panelOpen
+          ? h('div', {
+              role: 'dialog',
+              'aria-label': '零界配置面板',
+              style: {
+                position: 'fixed', inset: 0, zIndex: 99999,
+                background: 'rgba(15,23,42,0.45)', display: 'flex',
+                alignItems: 'center', justifyContent: 'center', padding: 20
+              },
+              onClick: (e) => { if (e.target === e.currentTarget) setPanelOpen(false) }
+            },
+            h('div', {
+              style: {
+                width: 'min(960px, 100%)', height: 'min(720px, 90vh)',
+                background: BG, border: `1px solid ${LINE}`, borderRadius: 14,
+                boxShadow: '0 24px 64px rgba(15,23,42,0.35)',
+                display: 'flex', flexDirection: 'column', overflow: 'hidden'
+              }
+            },
+            h('div', {
+              style: {
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                padding: '8px 14px', borderBottom: `1px solid ${LINE}`, background: CARD
+              }
+            },
+            h('span', { style: { fontSize: 12, fontWeight: 600, color: INK } }, '零界 · 宿主状态'),
+            h('button', {
+              type: 'button', title: '关闭',
+              onClick: () => setPanelOpen(false),
+              style: {
+                width: 26, height: 26, borderRadius: 6, border: `1px solid ${LINE}`,
+                background: CARD, color: DIM, fontSize: 14, lineHeight: 1, cursor: 'pointer'
+              }
+            }, '×')
+            ),
+            h('div', { style: { flex: '1 1 auto', minHeight: 0, overflow: 'hidden' } }, h(SuitePage))
+            )
+          )
+          : null
       )
     }
 

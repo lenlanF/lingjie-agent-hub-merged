@@ -35,3 +35,4 @@
 - 修复：`tools/patches/client.js` 固定高对比浅色配色，实心按钮白字，开关加 `#94a3b8` 描边与阴影；`tools/patches/lingjie-preset-engine-index.js` 给 `/genn/scope` 增加 `enabled` 字段与 800ms 热轮询，停用时不激活任何注入。
 - 会话胶囊新增一键启停按钮 + 独立「⚙」面板入口，保留原打开面板能力。
 - 已同步热更到本机已装的 DSH 插件目录（原文件备份在 `_hh/ui-fix-backup/`），`node --check` 通过。
+- 修复「⚙」按钮：宿主真实 DOM 是 `button[aria-label="零界"]`（PanelRow.tsx），原 `[data-slot="sidebar.panellist"]` 选择器在渲染器里不存在；改为正确定位侧栏行，找不到时直接弹独立配置浮层兜底。

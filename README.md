@@ -13,7 +13,7 @@
 
 ## 下载
 
-[LingJie-Merged-v1.2.0.exe](https://github.com/lenlanF/lingjie-agent-hub-merged/releases/download/v1.2.0/LingJie-Merged-v1.2.0.exe)（45.01 MB，SHA256 `d4abe978e1fd4bb38eeaac36c790655f83e135b8a90d8c56e7fa6fa75c114f13`）
+[LingJie-Merged-v1.2.0.exe](https://github.com/lenlanF/lingjie-agent-hub-merged/releases/download/v1.2.0/LingJie-Merged-v1.2.0.exe)（45.01 MB，SHA256 `9246501d3cedd9eb8dd7886cc8197087e627737c9037a6145f0a3662ed07dec8`）
 
 ## 界面
 
