@@ -516,26 +516,25 @@ window.__ModuleLoader__.load({
       }, [])
 
       const tone = failed ? BAD : (!enabled ? DIM : (hasUpdate ? OK : CYAN))
-      const label = failed ? '零界 ?' : (!enabled ? '零界 · 已停用' : (hasUpdate ? '零界 · 有更新' : (skills === null ? '零界' : `零界 · ${skills}`)))
+      const statusText = failed ? '零界状态未知' : (!enabled ? '零界已停用' : (hasUpdate ? '零界有更新' : (`零界已启用 · ${skills === null ? '载入中' : skills + ' 项技能'}`)))
 
       return h('div', { style: { display: 'inline-flex', alignItems: 'center', gap: 4, marginRight: 6 } },
         h('button', {
           type: 'button',
-          title: enabled ? '零界已启用 · 点击在当前会话停用零界（热生效）' : '零界已停用 · 点击启用零界（热生效）',
+          'aria-label': '零界开关',
+          title: `${statusText} · 点击${enabled ? '停用' : '启用'}零界（热生效）`,
           onClick: toggle,
           disabled: toggling,
           'aria-checked': enabled,
           role: 'switch',
           style: {
-            display: 'inline-flex', alignItems: 'center', gap: 6, height: 26,
-            padding: '0 10px', borderRadius: 13,
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            width: 28, height: 26, padding: 0, borderRadius: 8,
             border: `1px solid ${tone}`, background: enabled ? 'rgba(2,132,199,0.10)' : 'rgba(100,116,139,0.12)',
-            color: tone, fontFamily: FONT, fontSize: 11, fontWeight: 600, lineHeight: 1,
-            cursor: toggling ? 'progress' : 'pointer', opacity: toggling ? 0.6 : 1
+            color: tone, cursor: toggling ? 'progress' : 'pointer', opacity: toggling ? 0.6 : 1
           }
         },
-        h(Mark, { size: 14, muted: !enabled }),
-        label
+        h(Mark, { size: 16, muted: !enabled })
         ),
         h('button', {
           type: 'button',

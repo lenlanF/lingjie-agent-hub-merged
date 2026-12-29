@@ -58,7 +58,8 @@ console.log('[integrate] DSH 插件更新地址已改指 ' + NEW_REPO)
 // ---- 3b. 面板与会话胶囊修复（浅色主题可见性 + 会话内一键启停） ----
 copyFile(path.join(ROOT, 'tools', 'patches', 'client.js'), path.join(PAYLOAD, 'dsh', 'plugin', 'client.js'))
 copyFile(path.join(ROOT, 'tools', 'patches', 'lingjie-preset-engine-index.js'), path.join(ENGINE, 'index.js'))
-console.log('[integrate] DSH 面板配色与会话启停开关已应用')
+copyFile(path.join(ROOT, 'tools', 'patches', 'preset-rows.js'), path.join(ENGINE, 'preset-rows.js'))
+console.log('[integrate] DSH 面板配色、会话启停开关与预设兼容修复已应用')
 
 // ---- 4. meta.json 标记为本项目构建 ----
 const metaPath = path.join(PAYLOAD, 'meta.json')
