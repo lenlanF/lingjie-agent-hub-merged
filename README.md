@@ -10,6 +10,10 @@
 
 每个上游仓库的取舍与证据见 [INTEGRATION.md](./INTEGRATION.md)，第三方许可见 [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md)。
 
+## 下载
+
+[LingJie-Merged-v1.0.0.exe](https://github.com/lenlanF/lingjie-agent-hub-merged/releases/download/v1.0.0/LingJie-Merged-v1.0.0.exe)（44.97 MB，SHA256 ）
+
 ## 界面
 
 左侧依次为 DeepSeek Harness、WorkBuddy、Antigravity、Codex CLI、Claude Code、豆包桌面端、依赖环境与工具。每端都有「一键集成 / 校验状态 / 选目录 / 还原 / 打开程序」。
