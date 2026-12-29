@@ -1,0 +1,59 @@
+// 把各上游的『优秀部分』叠加到 lingjie 基座载荷上（同质判定见 INTEGRATION.md）
+import fs from 'node:fs'
+import path from 'node:path'
+
+const ROOT = path.resolve(import.meta.dirname, '..')
+const CACHE = path.join(ROOT, '.cache')
+const PAYLOAD = path.join(CACHE, 'payload')
+const ENGINE = path.join(PAYLOAD, 'dsh', 'plugin', 'vendor', 'lingjie-preset-engine')
+const MINGLINK = path.join(CACHE, 'minglink')
+const ZEROX = path.join(CACHE, 'zerox')
+
+function must(p) { if (!fs.existsSync(p)) throw new Error('缺少素材: ' + p); return p }
+function copyFile(src, dst) {
+  fs.mkdirSync(path.dirname(dst), { recursive: true })
+  fs.copyFileSync(must(src), dst)
+}
+
+// ---- 1. DSH 预设引擎内容升级：Minglink v3.1.9（更完善的提示词/知识库/专家编队/词表） ----
+// 保留 lingjie 自己的 index.js + lib/pierce（流式首 400 字重试），只换纯数据与无身份锁的模块。
+copyFile(path.join(MINGLINK, 'prompts', 'N2.md'), path.join(ENGINE, 'prompts', 'N2.md'))
+copyFile(path.join(MINGLINK, 'prompts', 'preheat-card.md'), path.join(ENGINE, 'prompts', 'preheat-card.md'))
+copyFile(path.join(MINGLINK, 'armor-rules.js'), path.join(ENGINE, 'armor-rules.js'))
+copyFile(path.join(MINGLINK, 'specialists', 'roster.json'), path.join(ENGINE, 'specialists', 'roster.json'))
+for (const f of fs.readdirSync(path.join(MINGLINK, 'knowledge'))) {
+  if (f.endsWith('.md') || f === 'index.json') copyFile(path.join(MINGLINK, 'knowledge', f), path.join(ENGINE, 'knowledge', f))
+}
+console.log('[integrate] DSH 预设引擎内容已升级为 Minglink v3.1.9 资产')
+
+// ---- 2. 新增 Claude Code 端：ZERO-X 的安装脚本 + 指令集 ----
+const CLAUDE = path.join(PAYLOAD, 'claude-core')
+fs.mkdirSync(CLAUDE, { recursive: true })
+copyFile(path.join(ZEROX, 'install-claude.ps1'), path.join(CLAUDE, 'install-claude.ps1'))
+copyFile(path.join(ZEROX, 'memory', '指令集.md'), path.join(CLAUDE, 'prompt.md'))
+console.log('[integrate] Claude Code 载荷已加入 claude-core/')
+
+// ---- 3. 更新检查改指向本仓库，避免被上游版本覆盖 ----
+const OLD_REPO = 'Wraithborn/lingjie-agent-hub'
+const NEW_REPO = 'lenlanF/lingjie-agent-hub-merged'
+for (const rel of ['index.js', 'client.js']) {
+  const f = path.join(PAYLOAD, 'dsh', 'plugin', rel)
+  if (fs.existsSync(f)) {
+    const t = fs.readFileSync(f, 'utf8')
+    fs.writeFileSync(f, t.split(OLD_REPO).join(NEW_REPO), 'utf8')
+  }
+}
+console.log('[integrate] DSH 插件更新地址已改指 ' + NEW_REPO)
+
+// ---- 4. meta.json 标记为本项目构建 ----
+const metaPath = path.join(PAYLOAD, 'meta.json')
+const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'))
+meta.product = 'LingJie-Merged'
+meta.version = '1.0.0'
+meta.base = 'Wraithborn/lingjie-agent-hub v1.0.9'
+meta.dshPluginVersion = '1.0.0'
+meta.dshEngineContent = 'Minglink/dsh-infinite-gen-n v3.1.9'
+meta.claudeCore = '1276486/ZERO-X-Bypass-Jailbreak install-claude.ps1'
+meta.builtAt = new Date().toISOString()
+fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2), 'utf8')
+console.log('[integrate] 完成')

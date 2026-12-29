@@ -1,0 +1,9 @@
+.cache/
+dist/
+src/**/bin/
+src/**/obj/
+node_modules/
+*.zip
+*.tgz
+*.exe
+*.png
