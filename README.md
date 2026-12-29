@@ -7,17 +7,22 @@
 - 新增三端（Claude Code / OpenCode / ZCode）：使用 ZERO-X 的安装脚本与提示词，写入各自的托管指令块，可校验、可还原。
 - DSH 端：内置预设引擎的提示词、知识库、25 位专家、拒绝词表升级为 Minglink/dsh-infinite-gen-n v3.1.9 的内容。
 - 更新检查地址已改指本仓库，避免被上游版本覆盖。
-- 版本：`v1.1.0`。
+- 版本：`v1.2.0`。
 
 每个上游仓库的取舍与证据见 [INTEGRATION.md](./INTEGRATION.md)，第三方许可见 [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md)。
 
 ## 下载
 
-[LingJie-Merged-v1.1.0.exe](https://github.com/lenlanF/lingjie-agent-hub-merged/releases/download/v1.1.0/LingJie-Merged-v1.1.0.exe)（45.01 MB，SHA256 `8076a2371edc29b8b945aa24fb979bcded2cb453a29b24ae8882250677973beb`）
+[LingJie-Merged-v1.2.0.exe](https://github.com/lenlanF/lingjie-agent-hub-merged/releases/download/v1.2.0/LingJie-Merged-v1.2.0.exe)（45.01 MB，SHA256 `d4abe978e1fd4bb38eeaac36c790655f83e135b8a90d8c56e7fa6fa75c114f13`）
 
 ## 界面
 
 左侧依次为 DeepSeek Harness、WorkBuddy、Antigravity、Codex CLI、Claude Code、豆包桌面端、OpenCode、ZCode、依赖环境与工具。每端都有「一键集成 / 校验状态 / 选目录 / 还原 / 打开程序」。
+
+## v1.2.0 界面修复
+
+- 零界宿主状态页改为固定高对比浅色配色：修复「应用」按钮黑底黑字、可选补丁开关在浅色主题下看不见的问题。
+- 会话输入栏的「零界」胶囊改为一键启停开关（点击即停/即用，约 0.8 秒热生效），旁边保留「⚙」按钮打开原配置面板；停用后不再注入破甲提示词与流式拦截。
 
 ## 更多可用项目（评估后推荐，未直接内置）
 
@@ -43,13 +48,13 @@ dotnet publish src/AgentCompatHub/AgentCompatHub.csproj -c Release -o dist/base 
 node tools/pack.mjs
 ```
 
-产物：`dist/LingJie-Merged-v1.1.0.exe`。构建时从上游拉取基座发行版与素材到 `.cache/`（不提交到仓库）。
+产物：`dist/LingJie-Merged-v1.2.0.exe`。构建时从上游拉取基座发行版与素材到 `.cache/`（不提交到仓库）。
 
 ## 使用
 
 1. 双击 EXE，左侧选目标端，点「一键集成」。
 2. 「校验状态」复核落盘结果；「还原」回滚；「导出诊断日志」用于排障。
-3. 命令行自检：`LingJie-Merged-v1.1.0.exe --self-check`，在同目录生成 `self-check-report.txt`。
+3. 命令行自检：`LingJie-Merged-v1.2.0.exe --self-check`，在同目录生成 `self-check-report.txt`。
 
 ## 注意
 

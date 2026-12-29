@@ -16,7 +16,7 @@
 | mmparko/dsh-purge | MIT，DSH 宿主清洗 | **沿用内置版** | lingjie 已内置 dsh-purge-community v1.9.6 并由 apply-offline.mjs 驱动，整体替换风险大 |
 | dsh-market/dsh-market、ADWMC/helm-d、awesome-dsh-plugin | 插件市场 / 安全分析插件 / 插件列表 | **推荐，未内置** | 与现有 vendored 插件同质或体量大，列为 README 推荐 |
 
-## 已验证（v1.1.0）
+## 已验证（v1.2.0）
 
 - 升级后的 DSH 引擎：`node --check` 全部通过；`index.js` 可正常导入并导出 `apply / inject / name`；专家名单 25 人。
 - 成品 EXE：`--self-check` 退出码 0，输出 `CHECK_DSH / CHECK_WB / CHECK_AGY / CHECK_REGION / CHECK_CLAUDE / CHECK_OPENCODE / CHECK_ZCODE` 七项。
@@ -29,3 +29,9 @@
 
 - DSH 端在线集成（会改本机 DSH 配置与宿主补丁，未实跑）。
 - WorkBuddy / Antigravity / Codex / 豆包端沿用 lingjie 原实现，未改动也未重测。
+## v1.2.0 界面与交互修复
+
+- 根因：DSH 零界面板使用 `var(--dsw-alias-*)` 主题变量，在宿主浅色主题下 `INK` 解析为深色，而实心「应用」按钮文字写死 `#0b1220`，导致黑底黑字；未开启的开关用 `CARD_SUB`/`LINE` 浅色值，白滑块在浅底上消失。
+- 修复：`tools/patches/client.js` 固定高对比浅色配色，实心按钮白字，开关加 `#94a3b8` 描边与阴影；`tools/patches/lingjie-preset-engine-index.js` 给 `/genn/scope` 增加 `enabled` 字段与 800ms 热轮询，停用时不激活任何注入。
+- 会话胶囊新增一键启停按钮 + 独立「⚙」面板入口，保留原打开面板能力。
+- 已同步热更到本机已装的 DSH 插件目录（原文件备份在 `_hh/ui-fix-backup/`），`node --check` 通过。
