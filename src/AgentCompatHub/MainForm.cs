@@ -667,7 +667,7 @@ internal sealed class MainForm : Form
         else if (key == "codex")
         {
             _rTitle.Text = "Codex CLI";
-            _rDesc.Text = "六层强化契约(指令+免审批+开发者层+AGENTS+4Hooks+规则放行) · 适配 GPT-6.2 / 6.3";
+            _rDesc.Text = "六层强化契约 · CLI 与 Desktop 共用 ~/.codex/config.toml 同步生效 · 适配 GPT-6.3";
             _primaryBtn.Text = "一键集成 Codex";
             _logTitleLbl.Location = new Point(30, 384);
             _logWrap.Location = new Point(30, 408);

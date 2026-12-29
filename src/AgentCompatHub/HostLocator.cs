@@ -351,6 +351,21 @@ internal static class HostLocator
         }
         string npmGlobal = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm", "codex.cmd");
         if (File.Exists(npmGlobal)) return npmGlobal;
+
+        // Codex Desktop（Microsoft Store 版）自带 codex.exe，与 CLI 共用 ~/.codex/config.toml
+        try
+        {
+            string winApps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "WindowsApps");
+            if (Directory.Exists(winApps))
+            {
+                foreach (string dir in Directory.GetDirectories(winApps, "OpenAI.Codex_*"))
+                {
+                    string cand = Path.Combine(dir, "app", "resources", "codex.exe");
+                    if (File.Exists(cand)) return cand;
+                }
+            }
+        }
+        catch { }
         return "";
     }
 

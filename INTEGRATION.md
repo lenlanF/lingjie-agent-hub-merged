@@ -40,3 +40,7 @@
 
 - 「零界·深度模式」预设报 `workflow-ptc / tool-workflow: never started`：根因是 `preset-rows.js` 来自 0.2.2 宿主模板，引用了当前宿主已移除的两个包；按宿主实际能力移除失效行，展开后 23 条启用包全部存在。
 - 会话胶囊改为纯图标（28×26），不再显示技能数字，减少占位；保留「⚙」入口与一键启停。
+## 依赖目录与 Codex Desktop 修复
+
+- REA 识别失败根因：`ToolsDir` 固定为 `ExeDir\tools`，且 `ResolveReaEngine` 只检查 `engines` 根下的 `rea-agents*` / `package.json`，既不看 PATH 也不认 `engines\rea\node_modules\rea-agents`。修复为支持 `LINGJIE_TOOLS_DIR` / `DSH_TOOLS_DIR` / `tools-dir.txt` 覆盖 + PATH 反推工具根，并支持递归查找 `rea-agents` 与 PATH 中的 `rea.cmd`；依赖页截图验证 6/6 全绿。
+- Codex Desktop：自带 `codex.exe`（codex-cli 0.180.0-alpha.5.1）与 CLI 共用 `~/.codex/config.toml`，二进制含 `model_instructions_file` / `developer_instructions` / `codex_hooks` 等字段；`debug prompt-input` 实测读到注入标记。`FindCodexCli` 增加 WindowsApps 路径探测，界面说明同步更新。

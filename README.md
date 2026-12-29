@@ -13,7 +13,7 @@
 
 ## 下载
 
-[LingJie-Merged-v1.2.0.exe](https://github.com/lenlanF/lingjie-agent-hub-merged/releases/download/v1.2.0/LingJie-Merged-v1.2.0.exe)（45.01 MB，SHA256 `1f5cd6d8a8697140c2571ab6048ce51a7c195d321ef353d803fc4a8875e4c1ad`）
+[LingJie-Merged-v1.2.0.exe](https://github.com/lenlanF/lingjie-agent-hub-merged/releases/download/v1.2.0/LingJie-Merged-v1.2.0.exe)（45.01 MB，SHA256 `e32cfa49778d41d86346f0929fb9056c22326cd8fa03cb828cb573d69c723fb4`）
 
 ## 界面
 
@@ -49,6 +49,14 @@ node tools/pack.mjs
 ```
 
 产物：`dist/LingJie-Merged-v1.2.0.exe`。构建时从上游拉取基座发行版与素材到 `.cache/`（不提交到仓库）。
+
+## 依赖工具目录
+
+默认读取 EXE 同目录 `tools`，可通过环境变量 `LINGJIE_TOOLS_DIR` / `DSH_TOOLS_DIR`、或 EXE 同目录 `tools-dir.txt` 指定（如 `E:\Agent\tools`）；也会从 PATH 自动反推包含 `engines` 与 `ext` 的共用工具根。REA 识别支持 `engines/rea/node_modules/rea-agents` 结构与 PATH 中的 `rea.cmd`。
+
+## Codex CLI 与 Desktop
+
+两者共用 `~/.codex/config.toml`，一键集成写入的 `model_instructions_file` / `developer_instructions` / `approval_policy` / `sandbox_mode` 与 hooks 对 CLI 和 Desktop 都生效；已用 Desktop 自带 CLI（0.180.0-alpha.5.1）实测 `debug prompt-input` 能读到注入标记。
 
 ## 使用
 

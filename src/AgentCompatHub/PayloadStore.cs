@@ -28,7 +28,43 @@ internal sealed class PayloadStore : IDisposable
     private Dictionary<string, string>? _meta;
 
     public string ExeDir { get; }
-    public string ToolsDir => Path.Combine(ExeDir, "tools");
+    public string ToolsDir => ResolveToolsDir();
+
+    private string ResolveToolsDir()
+    {
+        // 1) 显式环境变量 / 配置文件优先
+        string? env = Environment.GetEnvironmentVariable("LINGJIE_TOOLS_DIR")
+            ?? Environment.GetEnvironmentVariable("DSH_TOOLS_DIR");
+        if (!string.IsNullOrWhiteSpace(env) && Directory.Exists(env.Trim())) return Path.GetFullPath(env.Trim());
+
+        string cfg = Path.Combine(ExeDir, "tools-dir.txt");
+        if (File.Exists(cfg))
+        {
+            string txt = File.ReadAllText(cfg, Encoding.UTF8).Trim();
+            if (!string.IsNullOrWhiteSpace(txt) && Directory.Exists(txt)) return Path.GetFullPath(txt);
+        }
+
+        // 2) 从 PATH 反推共用工具根（例如 E:\Agent\tools\engines\rea\node_modules\.bin -> E:\Agent\tools）
+        string? pathEnv = Environment.GetEnvironmentVariable("Path");
+        if (!string.IsNullOrEmpty(pathEnv))
+        {
+            foreach (string raw in pathEnv.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string dir = raw.Trim();
+                if (!Directory.Exists(dir)) continue;
+                var cur = new DirectoryInfo(dir);
+                for (int i = 0; i < 6 && cur != null; i++, cur = cur.Parent)
+                {
+                    if (Directory.Exists(Path.Combine(cur.FullName, "engines"))
+                        && Directory.Exists(Path.Combine(cur.FullName, "ext")))
+                        return cur.FullName;
+                }
+            }
+        }
+
+        // 3) 默认 EXE 同目录 tools
+        return Path.Combine(ExeDir, "tools");
+    }
     public string PersistRoot { get; }
 
     public string WbCoreDir => Path.Combine(PersistRoot, "wb-core");
@@ -319,9 +355,15 @@ internal sealed class PayloadStore : IDisposable
         foreach (string r in roots)
         {
             if (!Directory.Exists(r)) continue;
-            if (Directory.EnumerateDirectories(r, "rea-agents*").Any() || File.Exists(System.IO.Path.Combine(r, "package.json")))
+            if (Directory.EnumerateDirectories(r, "rea-agents*").Any()
+                || File.Exists(System.IO.Path.Combine(r, "package.json"))
+                || Directory.Exists(System.IO.Path.Combine(r, "rea", "node_modules", "rea-agents"))
+                || Directory.EnumerateDirectories(r, "rea-agents*", SearchOption.AllDirectories).Any())
                 return (true, r, r.StartsWith(ToolsDir, StringComparison.OrdinalIgnoreCase) ? "tools 文件夹" : "本机引擎目录");
         }
+        string? fromPath = FindInSystemPath("rea.cmd") ?? FindInSystemPath("rea-agents.cmd");
+        if (!string.IsNullOrEmpty(fromPath))
+            return (true, System.IO.Path.GetDirectoryName(fromPath) ?? fromPath!, "系统 PATH");
         return (false, "", "未安装");
     }
 
@@ -376,6 +418,7 @@ internal sealed class PayloadStore : IDisposable
         }
 
         int pathHits = targets.Count(t => !string.IsNullOrEmpty(FindInSystemPath(t.File)));
+        pathHits += binCmds.Count(c => !string.IsNullOrEmpty(FindInSystemPath(c)));
         if (pathHits > 0) return (true, "PATH", $"系统 PATH ({pathHits}项)");
         return (false, "", "未安装");
     }
