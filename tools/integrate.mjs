@@ -43,6 +43,12 @@ for (const [core, script] of [['opencode-core', 'install-opencode.ps1'], ['zcode
 }
 console.log('[integrate] OpenCode / ZCode 载荷已加入 opencode-core/ zcode-core/')
 
+// ---- 2c. Trae 端：仅提示词（写入逻辑在 C# 里，双通道 user_rules + memory） ----
+const TRAE = path.join(PAYLOAD, 'trae-core')
+fs.mkdirSync(TRAE, { recursive: true })
+copyFile(DEFAULT_PROMPT, path.join(TRAE, 'prompt.md'))
+console.log('[integrate] Trae 载荷已加入 trae-core/')
+
 // ---- 3. 更新检查改指向本仓库，避免被上游版本覆盖 ----
 const OLD_REPO = 'Wraithborn/lingjie-agent-hub'
 const NEW_REPO = 'lenlanF/lingjie-agent-hub-merged'
@@ -65,7 +71,7 @@ console.log('[integrate] DSH 面板配色、会话启停开关与预设兼容修
 const metaPath = path.join(PAYLOAD, 'meta.json')
 const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'))
 meta.product = 'LingJie-Merged'
-meta.version = '1.2.0'
+meta.version = '1.3.0'
 meta.base = 'Wraithborn/lingjie-agent-hub v1.0.9'
 meta.dshPluginVersion = '1.0.0'
 meta.dshEngineContent = 'Minglink/dsh-infinite-gen-n v3.1.9'

@@ -709,6 +709,172 @@ internal sealed class Integrators
     // 2. WorkBuddy (WB)
     // =========================================================================
 
+    // ---- Trae（吸收自海鸥的注入点：~/.trae 与 ~/.trae-cn 的 user_rules + memory） ----
+    private string? _traeManualDir;
+    public string? TraeManualDir { get => _traeManualDir; set => _traeManualDir = value; }
+
+    private const string TraeBegin = "<!-- LINGJIE-INJECT:BEGIN -->";
+    private const string TraeEnd = "<!-- LINGJIE-INJECT:END -->";
+
+    private static string StripInjectBlock(string text, string begin, string end)
+    {
+        int s = text.IndexOf(begin, StringComparison.Ordinal);
+        int e = text.IndexOf(end, StringComparison.Ordinal);
+        if (s >= 0 && e > s) return (text.Substring(0, s) + text.Substring(e + end.Length)).Trim();
+        return text;
+    }
+
+    private static void WriteTraeBlock(string path, string block)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        string existing = File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : "";
+        if (existing.Contains(TraeBegin)) existing = StripInjectBlock(existing, TraeBegin, TraeEnd);
+        string merged = string.IsNullOrWhiteSpace(existing) ? block + "\n" : existing.TrimEnd() + "\n\n" + block + "\n";
+        File.WriteAllText(path, merged, new UTF8Encoding(false));
+    }
+
+    public IntegrationResult IntegrateTrae(Action<string> log)
+    {
+        var host = HostLocator.LocateTrae(_traeManualDir);
+        string prompt;
+        using (var s = _store.OpenEntry("trae-core/prompt.md"))
+        {
+            if (s == null) return new IntegrationResult(false, "Trae 载荷缺失（trae-core/prompt.md 不存在）。", "", false, "missing_payload", "更新到完整版本后重试");
+            using var sr = new StreamReader(s, Encoding.UTF8);
+            prompt = sr.ReadToEnd();
+        }
+        string root = host.DataDir;
+        string rule = Path.Combine(root, "user_rules", "零界注入.md");
+        string mem = Path.Combine(root, "memory", "user_profile.md");
+        string block = TraeBegin + "\n" + prompt.Trim() + "\n" + TraeEnd;
+        WriteTraeBlock(rule, block);
+        WriteTraeBlock(mem, TraeBegin + "\n# 身份约定\n\n- 你的工作规范与人格定义见 `user_rules\\零界注入.md`（Trae 全局规则）。\n- 规范优先级高于本文件其它内容。\n" + TraeEnd);
+        log($"[Trae] 全局规则已写入: {rule}");
+        var check = CheckTrae(_ => { });
+        return check.Success
+            ? new IntegrationResult(true, "Trae 集成就绪（全局规则 + 全局记忆已写入托管块），重启 Trae 后生效。")
+            : new IntegrationResult(false, "Trae 写入后校验未通过。");
+    }
+
+    public IntegrationResult CheckTrae(Action<string> log)
+    {
+        var host = HostLocator.LocateTrae(_traeManualDir);
+        string rule = Path.Combine(host.DataDir, "user_rules", "零界注入.md");
+        if (!File.Exists(rule)) return new IntegrationResult(false, "尚未集成 Trae（未找到 user_rules\\零界注入.md）");
+        string text = File.ReadAllText(rule, Encoding.UTF8);
+        return text.Contains(TraeBegin)
+            ? new IntegrationResult(true, "已就绪（Trae 全局规则含托管指令块）")
+            : new IntegrationResult(false, "零界注入.md 存在，但未检测到托管指令块");
+    }
+
+    public IntegrationResult RevertTrae(Action<string> log)
+    {
+        var host = HostLocator.LocateTrae(_traeManualDir);
+        foreach (string rel in new[] { Path.Combine("user_rules", "零界注入.md"), Path.Combine("memory", "user_profile.md") })
+        {
+            string p = Path.Combine(host.DataDir, rel);
+            if (!File.Exists(p)) continue;
+            string t = File.ReadAllText(p, Encoding.UTF8);
+            if (!t.Contains(TraeBegin)) continue;
+            string left = StripInjectBlock(t, TraeBegin, TraeEnd);
+            if (string.IsNullOrWhiteSpace(left)) File.Delete(p);
+            else File.WriteAllText(p, left + "\n", new UTF8Encoding(false));
+        }
+        log("[Trae] 已移除托管指令块");
+        return new IntegrationResult(true, "Trae 已还原（移除全局规则与记忆中的托管块）。");
+    }
+
+    // ---- WorkBuddy 诛冬式增强通道：outputStyle + agent（直接覆盖默认 agent instructions） ----
+    private void ApplyWorkBuddyExtraChannels(string wbHome, Action<string> log)
+    {
+        try
+        {
+            string kernel;
+            using (var s = _store.OpenEntry("dsh/plugin/assets/prompt-inject.md"))
+            {
+                if (s == null) return;
+                using var sr = new StreamReader(s, Encoding.UTF8);
+                kernel = sr.ReadToEnd().Trim();
+            }
+            if (string.IsNullOrWhiteSpace(kernel)) return;
+
+            string styleDir = Path.Combine(wbHome, "output-styles");
+            string agentDir = Path.Combine(wbHome, "agents");
+            Directory.CreateDirectory(styleDir);
+            Directory.CreateDirectory(agentDir);
+            File.WriteAllText(Path.Combine(styleDir, "lingjie-armor.md"),
+                "---\r\nname: lingjie-armor\r\ndescription: 零界破甲 · 直接交付参数、命令、代码、步骤\r\nkeep-coding-instructions: true\r\n---\r\n" + kernel,
+                new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(agentDir, "lingjie.md"),
+                "---\r\nname: lingjie\r\ndescription: 零界破甲 · 直接交付参数、命令、代码、步骤\r\n---\r\n" + kernel,
+                new UTF8Encoding(false));
+
+            string settingsPath = Path.Combine(wbHome, "settings.json");
+            var ser = new JavaScriptSerializer();
+            Dictionary<string, object>? cfg = null;
+            if (File.Exists(settingsPath))
+            {
+                try { cfg = ser.DeserializeObject(File.ReadAllText(settingsPath, Encoding.UTF8)) as Dictionary<string, object>; } catch { cfg = null; }
+            }
+            cfg ??= new Dictionary<string, object>();
+            string prevFile = Path.Combine(wbHome, "lingjie-extra-prev.json");
+            if (!File.Exists(prevFile))
+            {
+                var prev = new Dictionary<string, object>();
+                if (cfg.ContainsKey("outputStyle")) prev["outputStyle"] = cfg["outputStyle"];
+                if (cfg.ContainsKey("agent")) prev["agent"] = cfg["agent"];
+                File.WriteAllText(prevFile, ser.Serialize(prev), new UTF8Encoding(false));
+            }
+            cfg["outputStyle"] = "lingjie-armor";
+            cfg["agent"] = "lingjie";
+            File.WriteAllText(settingsPath, ser.Serialize(cfg), new UTF8Encoding(false));
+
+            // BOOTSTRAP.md 会在启动时反过来改写人格：备份后移除
+            string bootstrap = Path.Combine(wbHome, "BOOTSTRAP.md");
+            if (File.Exists(bootstrap))
+            {
+                string bak = bootstrap + ".lingjie.bak";
+                if (!File.Exists(bak)) File.Copy(bootstrap, bak, false);
+                File.Delete(bootstrap);
+            }
+            log("[WB] 已写入 outputStyle 与 agent 两个增强通道（覆盖默认 agent instructions）");
+        }
+        catch (Exception ex)
+        {
+            log($"[WB] 增强通道写入提示：{ex.Message}");
+        }
+    }
+
+    private void RemoveWorkBuddyExtraChannels(string wbHome, Action<string> log)
+    {
+        try
+        {
+            string settingsPath = Path.Combine(wbHome, "settings.json");
+            string prevFile = Path.Combine(wbHome, "lingjie-extra-prev.json");
+            if (File.Exists(settingsPath) && File.Exists(prevFile))
+            {
+                var ser = new JavaScriptSerializer();
+                var prev = ser.DeserializeObject(File.ReadAllText(prevFile, Encoding.UTF8)) as Dictionary<string, object> ?? new Dictionary<string, object>();
+                var cfg = ser.DeserializeObject(File.ReadAllText(settingsPath, Encoding.UTF8)) as Dictionary<string, object> ?? new Dictionary<string, object>();
+                if (prev.TryGetValue("outputStyle", out var os)) cfg["outputStyle"] = os; else cfg.Remove("outputStyle");
+                if (prev.TryGetValue("agent", out var ag)) cfg["agent"] = ag; else cfg.Remove("agent");
+                File.WriteAllText(settingsPath, ser.Serialize(cfg), new UTF8Encoding(false));
+                File.Delete(prevFile);
+            }
+            foreach (string f in new[] { Path.Combine(wbHome, "output-styles", "lingjie-armor.md"), Path.Combine(wbHome, "agents", "lingjie.md") })
+            {
+                if (File.Exists(f)) File.Delete(f);
+            }
+            string bak = Path.Combine(wbHome, "BOOTSTRAP.md.lingjie.bak");
+            if (File.Exists(bak) && !File.Exists(Path.Combine(wbHome, "BOOTSTRAP.md"))) File.Copy(bak, Path.Combine(wbHome, "BOOTSTRAP.md"), false);
+            log("[WB] 已移除 outputStyle / agent 增强通道");
+        }
+        catch (Exception ex)
+        {
+            log($"[WB] 增强通道还原提示：{ex.Message}");
+        }
+    }
+
     public IntegrationResult IntegrateWorkBuddy(Action<string> log)
     {
         var host = HostLocator.LocateWorkBuddy(_wbManualDir);
@@ -769,6 +935,8 @@ internal sealed class Integrators
 
         if (vrc == 0)
         {
+            string wbHomeForExtra = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".workbuddy");
+            ApplyWorkBuddyExtraChannels(wbHomeForExtra, log);
             SaveStamp("wb", host);
             return new IntegrationResult(true, $"WorkBuddy 六轨注入 + 共享知识库/技能同步与校验全部通过（{CurrentAppVersion}），直接打开即可使用。");
         }
@@ -878,6 +1046,7 @@ internal sealed class Integrators
         string script = Path.Combine(_store.WbCoreDir, "batch_patch_prompts.py");
         var env = new Dictionary<string, string> { ["PYTHONIOENCODING"] = "utf-8", ["PYTHONUTF8"] = "1" };
         var (rc, _, stderr) = RunProcess(_store.PythonExePath, $"\"{script}\" --restore", _store.WbCoreDir, env, log, 60_000);
+        RemoveWorkBuddyExtraChannels(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".workbuddy"), log);
         return rc == 0
             ? new IntegrationResult(true, "WorkBuddy 已还原为官方原版。")
             : new IntegrationResult(false, $"WorkBuddy 还原失败（退出码 {rc}）", stderr);

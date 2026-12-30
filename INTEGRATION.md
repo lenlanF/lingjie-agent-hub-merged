@@ -56,3 +56,10 @@
 | 任务计划 `update_plan` | 最多 20 步、标注 model_reported / execution_verified，不把计划当证据 | **不采纳** | 这是模型侧工具 schema，本项目的 WinForms 外壳不向模型下发工具 |
 | 工具延迟加载 `search_tools` | opt-in，先给基础工具，按需加载最多 12 个 | **不采纳** | 属于宿主内模型协议层，本项目无法改动 DSH 的工具下发 |
 | 会话级 iSH 持久环境、MCP 逐项授权、iOS 构建/签名 | 平台专属（iOS/ARM64） | **不适用** | Windows 桌面工具链，无对应能力 |
+## 诛冬 / 海鸥评估与采纳（2026-12-30）
+
+| 项目 | 内容 | 采纳 | 说明 |
+|---|---|---|---|
+| 1433223qqq-wbz/zhudong-workbuddy（MIT） | WorkBuddy 五通道：人格文件、SessionStart/UserPromptSubmit hook、outputStyle、memory、agent（覆盖默认 agent instructions）；BOOTSTRAP.md 会反向改写人格需清除 | **采纳两通道** | 原有六轨已覆盖 hook 等；新增 outputStyle 与 agent 两通道并清理 BOOTSTRAP.md（备份后），还原时恢复。其载荷加密+水印只防随手抄，不改变内容价值，未引入 |
+| vbox-Ai/Seagull（海鸥V8，主仓 MIT） | 九端安装脚本（比我们多 Trae）、memory/破甲记忆.md、seep-kit 逆向工作台（GPL-3.0，约 300MB） | **采纳 Trae 注入点 + Seep 引导** | Trae 的全局规则在 `~/.trae|~/.trae-cn/user_rules`，另有 `memory/user_profile.md` 第二通道，自行实现写入/标记/还原，未复制其脚本品牌；seep-kit 为 GPL-3.0 不随包分发，只做探测与安装引导 |
+| Ty14er/hermes-seagull（MIT） | Hermes Agent 的海鸥人格 profile + 5 个技能 | **不采纳** | 面向 Hermes Agent 的 profile 格式，与我们的客户端配置不兼容；技能内容与我们 DSH 技能库同质 |

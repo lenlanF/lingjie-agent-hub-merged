@@ -34,7 +34,7 @@ internal sealed class MainForm : Form
     private static readonly Color DotAmber = Color.FromArgb(245, 158, 11);
     private static readonly Color DotBlue = Color.FromArgb(56, 189, 248);
 
-    private const string AppVersion = "v1.2.0";
+    private const string AppVersion = "v1.3.0";
     private const string GithubLatestApi = "https://api.github.com/repos/lenlanF/lingjie-agent-hub-merged/releases/latest";
     private const string GithubReleaseFallback = "https://github.com/lenlanF/lingjie-agent-hub-merged/releases/latest";
 
@@ -171,14 +171,15 @@ internal sealed class MainForm : Form
         }
         else
         {
-            _navs["dsh"] = CreateNavItem(sidebar, "dsh", "DeepSeek Harness", 70);
-            _navs["wb"] = CreateNavItem(sidebar, "wb", "WorkBuddy", 108);
-            _navs["agy"] = CreateNavItem(sidebar, "agy", "Antigravity", 146);
-            _navs["codex"] = CreateNavItem(sidebar, "codex", "Codex CLI", 184);
-            _navs["claude"] = CreateNavItem(sidebar, "claude", "Claude Code", 222);
-            _navs["doubao"] = CreateNavItem(sidebar, "doubao", "豆包桌面端", 260);
-            _navs["opencode"] = CreateNavItem(sidebar, "opencode", "OpenCode", 298);
-            _navs["zcode"] = CreateNavItem(sidebar, "zcode", "ZCode", 336);
+            _navs["dsh"] = CreateNavItem(sidebar, "dsh", "DeepSeek Harness", 68);
+            _navs["wb"] = CreateNavItem(sidebar, "wb", "WorkBuddy", 102);
+            _navs["agy"] = CreateNavItem(sidebar, "agy", "Antigravity", 136);
+            _navs["codex"] = CreateNavItem(sidebar, "codex", "Codex CLI", 170);
+            _navs["claude"] = CreateNavItem(sidebar, "claude", "Claude Code", 204);
+            _navs["doubao"] = CreateNavItem(sidebar, "doubao", "豆包桌面端", 238);
+            _navs["opencode"] = CreateNavItem(sidebar, "opencode", "OpenCode", 272);
+            _navs["zcode"] = CreateNavItem(sidebar, "zcode", "ZCode", 306);
+            _navs["trae"] = CreateNavItem(sidebar, "trae", "Trae", 340);
             sep = new Panel { Location = new Point(22, 378), Size = new Size(194, 1), BackColor = BorderColor };
             _navs["deps"] = CreateNavItem(sidebar, "deps", "依赖环境与工具", 384);
         }
@@ -476,6 +477,7 @@ internal sealed class MainForm : Form
         toolsMenu.Items.Add("选择工具目录（永久生效）", null, (_, _) => PickToolsDir());
         toolsMenu.Items.Add("打开当前 tools 目录", null, (_, _) => OpenToolsFolder());
         toolsMenu.Items.Add("导出工具能力快照", null, (_, _) => ExportToolSnapshot());
+        toolsMenu.Items.Add("逆向工作台 (Seep) 状态 / 引导", null, (_, _) => ShowSeepStatus());
         openToolsBtn.Click += (_, _) => toolsMenu.Show(openToolsBtn, new Point(0, openToolsBtn.Height));
 
         var aiTitle = new Label
@@ -582,7 +584,7 @@ internal sealed class MainForm : Form
 
     private NavWidgets CreateNavItem(Control parent, string key, string titleText, int top)
     {
-        var p = new Panel { Location = new Point(14, top), Size = new Size(210, 40), BackColor = SidebarBg, Cursor = Cursors.Hand };
+        var p = new Panel { Location = new Point(14, top), Size = new Size(210, 36), BackColor = SidebarBg, Cursor = Cursors.Hand };
         p.Paint += (_, e) =>
         {
             if (_activeKey == key)
@@ -592,7 +594,7 @@ internal sealed class MainForm : Form
             }
         };
 
-        var dot = new Panel { Size = new Size(8, 8), Location = new Point(16, 16), BackColor = DotAmber };
+        var dot = new Panel { Size = new Size(8, 8), Location = new Point(16, 14), BackColor = DotAmber };
         dot.Paint += (_, e) =>
         {
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -601,8 +603,8 @@ internal sealed class MainForm : Form
             e.Graphics.FillEllipse(b, 0, 0, 7, 7);
         };
 
-        var title = new Label { Text = titleText, Font = new Font("Microsoft YaHei UI", 9.0f), ForeColor = TextSecondary, AutoSize = true, Location = new Point(32, 3), Cursor = Cursors.Hand };
-        var sub = new Label { Text = "检测中...", Font = new Font("Microsoft YaHei UI", 7.5f), ForeColor = TextMuted, AutoSize = true, Location = new Point(32, 21), Cursor = Cursors.Hand };
+        var title = new Label { Text = titleText, Font = new Font("Microsoft YaHei UI", 8.8f), ForeColor = TextSecondary, AutoSize = true, Location = new Point(32, 2), Cursor = Cursors.Hand };
+        var sub = new Label { Text = "检测中...", Font = new Font("Microsoft YaHei UI", 7.2f), ForeColor = TextMuted, AutoSize = true, Location = new Point(32, 19), Cursor = Cursors.Hand };
 
         void OnClick(object? s, EventArgs e) => SelectTab(key);
         p.Click += OnClick; dot.Click += OnClick; title.Click += OnClick; sub.Click += OnClick;
@@ -700,6 +702,15 @@ internal sealed class MainForm : Form
             _rTitle.Text = "ZCode";
             _rDesc.Text = "AGENTS.md 托管指令块（来源 ZERO-X 默认提示词）· 一键写入 · 可校验 · 可还原";
             _primaryBtn.Text = "一键集成 ZCode";
+            _logTitleLbl.Location = new Point(30, 260);
+            _logWrap.Location = new Point(30, 284);
+            _logWrap.Size = new Size(658, 340);
+        }
+        else if (key == "trae")
+        {
+            _rTitle.Text = "Trae";
+            _rDesc.Text = "全局规则 user_rules + 全局记忆双通道（国际版 .trae / 国内版 .trae-cn）· 一键写入 · 可还原";
+            _primaryBtn.Text = "一键集成 Trae";
             _logTitleLbl.Location = new Point(30, 260);
             _logWrap.Location = new Point(30, 284);
             _logWrap.Size = new Size(658, 340);
@@ -815,6 +826,8 @@ internal sealed class MainForm : Form
         ("opencode", false) => "一键集成 OpenCode",
         ("zcode", true) => "一键升级 ZCode",
         ("zcode", false) => "一键集成 ZCode",
+        ("trae", true) => "一键升级 Trae",
+        ("trae", false) => "一键集成 Trae",
         (_, true) => "一键升级 Antigravity",
         _ => "一键集成 Antigravity"
     };
@@ -872,10 +885,11 @@ internal sealed class MainForm : Form
             var tClaude = Task.Run(() => { var h = HostLocator.LocateClaude(_integrators.ClaudeManualDir); return (h, _integrators.CheckClaude(_ => { })); });
             var tOpenCode = Task.Run(() => { var h = HostLocator.LocateOpenCode(_integrators.OpenCodeManualDir); return (h, _integrators.CheckOpenCode(_ => { })); });
             var tZcode = Task.Run(() => { var h = HostLocator.LocateZcode(_integrators.ZcodeManualDir); return (h, _integrators.CheckZcode(_ => { })); });
+            var tTrae = Task.Run(() => { var h = HostLocator.LocateTrae(_integrators.TraeManualDir); return (h, _integrators.CheckTrae(_ => { })); });
             var tZh = Task.Run(() => _integrators.QuickCheckAntigravityZh());
 
             RenderDepsDetails();
-            await Task.WhenAll(tDsh, tWb, tAgy, tCodex, tDoubao, tClaude, tOpenCode, tZcode, tZh);
+            await Task.WhenAll(tDsh, tWb, tAgy, tCodex, tDoubao, tClaude, tOpenCode, tZcode, tTrae, tZh);
 
             _lastHosts["dsh"] = tDsh.Result.h; UpdateState("dsh", tDsh.Result.Item2);
             _lastHosts["wb"] = tWb.Result.h; UpdateState("wb", tWb.Result.Item2);
@@ -885,13 +899,14 @@ internal sealed class MainForm : Form
             _lastHosts["claude"] = tClaude.Result.h; UpdateState("claude", tClaude.Result.Item2);
             _lastHosts["opencode"] = tOpenCode.Result.h; UpdateState("opencode", tOpenCode.Result.Item2);
             _lastHosts["zcode"] = tZcode.Result.h; UpdateState("zcode", tZcode.Result.Item2);
+            _lastHosts["trae"] = tTrae.Result.h; UpdateState("trae", tTrae.Result.Item2);
 
             var rZh = tZh.Result;
             _zhStatusLbl.Text = (rZh.Success ? "● " : "○ ") + rZh.Summary;
             _zhStatusLbl.ForeColor = rZh.Success ? DotGreen : TextSecondary;
 
             sw.Stop();
-            AppendLog($"并行快检完成（{sw.ElapsedMilliseconds} ms） DSH={tDsh.Result.Item2.Success}  WB={tWb.Result.Item2.Success}  AGY={tAgy.Result.Item2.Success}  Codex={tCodex.Result.Item2.Success}  豆包={tDoubao.Result.Item2.Success}  Claude={tClaude.Result.Item2.Success}  OpenCode={tOpenCode.Result.Item2.Success}  ZCode={tZcode.Result.Item2.Success}  AGY中文={rZh.Success}");
+            AppendLog($"并行快检完成（{sw.ElapsedMilliseconds} ms） DSH={tDsh.Result.Item2.Success}  WB={tWb.Result.Item2.Success}  AGY={tAgy.Result.Item2.Success}  Codex={tCodex.Result.Item2.Success}  豆包={tDoubao.Result.Item2.Success}  Claude={tClaude.Result.Item2.Success}  OpenCode={tOpenCode.Result.Item2.Success}  ZCode={tZcode.Result.Item2.Success}  Trae={tTrae.Result.Item2.Success}  AGY中文={rZh.Success}");
         }
         finally
         {
@@ -959,6 +974,21 @@ internal sealed class MainForm : Form
         }
     }
 
+    private void ShowSeepStatus()
+    {
+        var cap = ToolChain.Snapshot(_store).FirstOrDefault(c => c.Key == "seep");
+        if (cap != null && cap.Found)
+        {
+            MessageBox.Show(this, $"已检测到 Seep 逆向工作台：\n{cap.Path}\n\n它提供 radare2 / jadx / apktool / frida 的 MCP 封装与技能库。", "逆向工作台 (Seep)", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        const string msg = "未检测到 Seep 逆向工作台。\n\n它是外部可选组件（约 300MB，GPL-3.0，不随本包分发），补齐 radare2 / jadx / apktool / frida 的 MCP 封装与技能库：\n\n"
+            + "1. git clone https://github.com/angusdevgo/Seep-Reverse-Lab\n"
+            + "2. 在仓库目录运行 setup/install.ps1 -NonInteractive\n\n"
+            + "装好后回到这里点「刷新全部状态」即可识别。";
+        if (MessageBox.Show(this, msg, "逆向工作台 (Seep)", MessageBoxButtons.OK, MessageBoxIcon.Information) == DialogResult.OK) { }
+    }
+
     private void ExportToolSnapshot()
     {
         try
@@ -999,6 +1029,7 @@ internal sealed class MainForm : Form
         "claude" => RunActionAsync("Claude Code 一键集成", () => _integrators.IntegrateClaude(AppendLog), "claude"),
         "opencode" => RunActionAsync("OpenCode 一键集成", () => _integrators.IntegrateOpenCode(AppendLog), "opencode"),
         "zcode" => RunActionAsync("ZCode 一键集成", () => _integrators.IntegrateZcode(AppendLog), "zcode"),
+        "trae" => RunActionAsync("Trae 一键集成", () => _integrators.IntegrateTrae(AppendLog), "trae"),
         _ => RunActionAsync("Antigravity 一键集成", () => _integrators.IntegrateAntigravity(AppendLog), "agy")
     };
 
@@ -1011,6 +1042,7 @@ internal sealed class MainForm : Form
         "claude" => RunActionAsync("Claude Code 状态校验", () => _integrators.CheckClaude(AppendLog), "claude"),
         "opencode" => RunActionAsync("OpenCode 状态校验", () => _integrators.CheckOpenCode(AppendLog), "opencode"),
         "zcode" => RunActionAsync("ZCode 状态校验", () => _integrators.CheckZcode(AppendLog), "zcode"),
+        "trae" => RunActionAsync("Trae 状态校验", () => _integrators.CheckTrae(AppendLog), "trae"),
         _ => RunActionAsync("Antigravity 状态校验", () => _integrators.CheckAntigravity(AppendLog), "agy")
     };
 
@@ -1023,6 +1055,7 @@ internal sealed class MainForm : Form
         "claude" => RunActionAsync("Claude Code 还原", () => _integrators.RevertClaude(AppendLog), "claude"),
         "opencode" => RunActionAsync("OpenCode 还原", () => _integrators.RevertOpenCode(AppendLog), "opencode"),
         "zcode" => RunActionAsync("ZCode 还原", () => _integrators.RevertZcode(AppendLog), "zcode"),
+        "trae" => RunActionAsync("Trae 还原", () => _integrators.RevertTrae(AppendLog), "trae"),
         _ => RunActionAsync("Antigravity 还原", () => _integrators.RevertAntigravity(AppendLog), "agy")
     };
 
@@ -1058,6 +1091,7 @@ internal sealed class MainForm : Form
         else if (_activeKey == "claude") _integrators.ClaudeManualDir = dlg.SelectedPath;
         else if (_activeKey == "opencode") _integrators.OpenCodeManualDir = dlg.SelectedPath;
         else if (_activeKey == "zcode") _integrators.ZcodeManualDir = dlg.SelectedPath;
+        else if (_activeKey == "trae") _integrators.TraeManualDir = dlg.SelectedPath;
         else _integrators.AgyManualDir = dlg.SelectedPath;
 
         AppendLog($"[目录] 已手动指定 ({_activeKey}): {dlg.SelectedPath}");

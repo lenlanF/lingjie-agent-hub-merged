@@ -97,6 +97,18 @@ internal static class ToolChain
             list.Add(new ToolCapability(key, label, role, found, path, source, root,
                 SafeHit(root, path), found ? "" : code, found ? "" : recovery));
         }
+        // 逆向工作台（Seep-Reverse-Lab，GPL-3.0，不随包分发）：只探测与引导
+        string user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string? seep = null;
+        foreach (string c in new[] { Path.Combine(user, ".pi", "agent"), Path.Combine(user, "seep-kit"), Path.Combine(local, "seep"), Path.Combine(user, ".seep") })
+        {
+            if (Directory.Exists(c)) { seep = c; break; }
+        }
+        list.Add(new ToolCapability("seep", "逆向工作台 (Seep)", "MCP: radare2/jadx/apktool/frida",
+            seep != null, seep ?? "", seep != null ? "本机目录" : "", Path.Combine(user, ".pi"), "",
+            seep != null ? "" : "not_installed",
+            seep != null ? "" : "外部可选：克隆 https://github.com/angusdevgo/Seep-Reverse-Lab 后运行 setup/install.ps1 -NonInteractive（约 300MB，GPL-3.0，不随本包分发）"));
         return list;
     }
 

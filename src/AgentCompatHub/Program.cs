@@ -34,6 +34,16 @@ internal static class Program
 
         using (store)
         {
+            if (args.Contains("--integrate-trae") || args.Contains("--revert-trae"))
+            {
+                var integrators = new Integrators(store);
+                var res = args.Contains("--integrate-trae")
+                    ? integrators.IntegrateTrae(Console.WriteLine)
+                    : integrators.RevertTrae(Console.WriteLine);
+                Console.WriteLine($"{(res.Success ? "OK" : "FAIL")} | {res.Summary}");
+                return res.Success ? 0 : 1;
+            }
+
             if (args.Contains("--tool-snapshot"))
             {
                 string outFile = Path.Combine(Path.GetDirectoryName(exePath)!, "tool-snapshot.json");
@@ -62,6 +72,8 @@ internal static class Program
                 sb.AppendLine($"CHECK_CLAUDE={rClaude.Success} | {rClaude.Summary}");
                 sb.AppendLine($"CHECK_OPENCODE={rOpenCode.Success} | {rOpenCode.Summary}");
                 sb.AppendLine($"CHECK_ZCODE={rZcode.Success} | {rZcode.Summary}");
+                var rTrae = integrators.CheckTrae(Log);
+                sb.AppendLine($"CHECK_TRAE={rTrae.Success} | {rTrae.Summary}");
 
                 string reportFile = Path.Combine(Path.GetDirectoryName(exePath)!, "self-check-report.txt");
                 File.WriteAllText(reportFile, sb.ToString(), new UTF8Encoding(false));

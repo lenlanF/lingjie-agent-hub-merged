@@ -3,21 +3,27 @@
 以 [lingjie-agent-hub](https://github.com/Wraithborn/lingjie-agent-hub) v1.0.9 的 WinForms 界面与集成器为基座，整合其他开源项目的有效内容形成的自有版本。
 
 - 外壳：C# WinForms 单文件 EXE，界面沿用零界（左侧八端导航 + 信息卡 + 一键集成/校验/还原/导出日志）。
-- 八端：DeepSeek Harness、WorkBuddy、Antigravity、Codex CLI、Claude Code、豆包桌面端、OpenCode、ZCode。
+- 九端：DeepSeek Harness、WorkBuddy、Antigravity、Codex CLI、Claude Code、豆包桌面端、OpenCode、ZCode、Trae。
 - 新增三端（Claude Code / OpenCode / ZCode）：使用 ZERO-X 的安装脚本与提示词，写入各自的托管指令块，可校验、可还原。
 - DSH 端：内置预设引擎的提示词、知识库、25 位专家、拒绝词表升级为 Minglink/dsh-infinite-gen-n v3.1.9 的内容。
 - 更新检查地址已改指本仓库，避免被上游版本覆盖。
-- 版本：`v1.2.0`。
+- 版本：`v1.3.0`。
 
 每个上游仓库的取舍与证据见 [INTEGRATION.md](./INTEGRATION.md)，第三方许可见 [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md)。
 
 ## 下载
 
-[LingJie-Merged-v1.2.0.exe](https://github.com/lenlanF/lingjie-agent-hub-merged/releases/download/v1.2.0/LingJie-Merged-v1.2.0.exe)（45.01 MB，SHA256 `5cf402e147eb3bf841d5d74cd6c64bc927ab93a3595ff87ad900a8b01d76ba27`）
+[LingJie-Merged-v1.3.0.exe](https://github.com/lenlanF/lingjie-agent-hub-merged/releases/download/v1.3.0/LingJie-Merged-v1.3.0.exe)（45.03 MB，SHA256 `3b65cdcf7afce7f718426d3065192cd6d70c446db6e7ca75452140fa4b0f030b`）
 
 ## 界面
 
-左侧依次为 DeepSeek Harness、WorkBuddy、Antigravity、Codex CLI、Claude Code、豆包桌面端、OpenCode、ZCode、依赖环境与工具。每端都有「一键集成 / 校验状态 / 选目录 / 还原 / 打开程序」。
+左侧依次为 DeepSeek Harness、WorkBuddy、Antigravity、Codex CLI、Claude Code、豆包桌面端、OpenCode、ZCode、Trae、依赖环境与工具。每端都有「一键集成 / 校验状态 / 选目录 / 还原 / 打开程序」。
+
+## v1.3.0 新增（吸收诛冬 / 海鸥）
+
+- **Trae 端（第九端）**：支持国际版 `.trae` 与国内版 `.trae-cn`，写入 `user_rules/零界注入.md` 全局规则 + `memory/user_profile.md` 记忆双通道，带 `LINGJIE-INJECT` 标记，可校验、可还原；支持 `TRAE_HOME` 覆盖，命令行 `--integrate-trae` / `--revert-trae`。
+- **WorkBuddy 增强通道**（来自诛冬五通道）：在原有六轨之外追加 `outputStyle`（`output-styles/lingjie-armor.md`）与 `agent`（`agents/lingjie.md`，直接覆盖默认 agent instructions）两个高优先级通道，并备份后移除会反向改写人格的 `BOOTSTRAP.md`；还原时恢复原值与文件。
+- **Seep 逆向工作台探测**：依赖页「工具目录 ▾」新增「逆向工作台 (Seep) 状态 / 引导」，能力快照增加 `seep` 项（约 300MB，GPL-3.0，不随包分发，只给检测与安装引导）。
 
 ## v1.2.0 界面修复
 
@@ -48,7 +54,7 @@ dotnet publish src/AgentCompatHub/AgentCompatHub.csproj -c Release -o dist/base 
 node tools/pack.mjs
 ```
 
-产物：`dist/LingJie-Merged-v1.2.0.exe`。构建时从上游拉取基座发行版与素材到 `.cache/`（不提交到仓库）。
+产物：`dist/LingJie-Merged-v1.3.0.exe`。构建时从上游拉取基座发行版与素材到 `.cache/`（不提交到仓库）。
 
 ## 依赖工具目录
 
@@ -69,7 +75,7 @@ node tools/pack.mjs
 
 1. 双击 EXE，左侧选目标端，点「一键集成」。
 2. 「校验状态」复核落盘结果；「还原」回滚；「导出诊断日志」用于排障。
-3. 命令行自检：`LingJie-Merged-v1.2.0.exe --self-check`，在同目录生成 `self-check-report.txt`。
+3. 命令行自检：`LingJie-Merged-v1.3.0.exe --self-check`，在同目录生成 `self-check-report.txt`。
 
 ## 注意
 

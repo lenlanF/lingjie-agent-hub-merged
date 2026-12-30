@@ -220,6 +220,33 @@ internal static class HostLocator
 
     private static string FindClaudeCli() => FindCliByNames(new[] { "claude.exe", "claude.cmd", "claude.ps1" }, "claude.cmd");
 
+    public static AgentHostInfo LocateTrae(string? manualDataDir = null)
+    {
+        string user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string dataDir;
+        string source;
+        if (!string.IsNullOrWhiteSpace(manualDataDir))
+        {
+            dataDir = manualDataDir.Trim();
+            source = "手动指定";
+        }
+        else
+        {
+            string? envHome = Environment.GetEnvironmentVariable("TRAE_HOME");
+            string intl = Path.Combine(user, ".trae");
+            string cn = Path.Combine(user, ".trae-cn");
+            if (!string.IsNullOrWhiteSpace(envHome)) { dataDir = Path.GetFullPath(envHome.Trim()); source = "TRAE_HOME"; }
+            else if (Directory.Exists(intl)) { dataDir = intl; source = "国际版 .trae"; }
+            else if (Directory.Exists(cn)) { dataDir = cn; source = "国内版 .trae-cn"; }
+            else { dataDir = intl; source = "默认目录(将自动创建)"; }
+        }
+        string exe = FindCliByNames(new[] { "trae.exe", "Trae.exe" }, "trae.cmd");
+        string installDir = !string.IsNullOrEmpty(exe) ? (Path.GetDirectoryName(exe) ?? "") : dataDir;
+        bool found = !string.IsNullOrEmpty(exe) || Directory.Exists(dataDir);
+        string detail = found ? $"[{source}] {dataDir}" : $"未检测到 Trae 配置目录，点击一键集成将自动初始化到 {dataDir}";
+        return new AgentHostInfo("Trae", found, exe, installDir, dataDir, source, detail);
+    }
+
     private static string FindCliByNames(string[] names, string npmCmd)
     {
         string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
