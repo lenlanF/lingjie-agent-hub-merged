@@ -709,6 +709,48 @@ internal sealed class Integrators
     // 2. WorkBuddy (WB)
     // =========================================================================
 
+    // ---- Seep 逆向工作台（外部 GPL-3.0 组件，按需下载安装，不随包分发） ----
+    public static string? FindSeepDir()
+    {
+        string user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        foreach (string c in new[] { Path.Combine(local, "AgentCompatHub", "Seep-Reverse-Lab"), Path.Combine(user, "Seep-Reverse-Lab"), Path.Combine(user, "seep-kit") })
+            if (Directory.Exists(c) && File.Exists(Path.Combine(c, "setup", "install.ps1"))) return c;
+        return null;
+    }
+
+    private static string? FindGitExe()
+    {
+        foreach (string c in new[] { @"C:\Program Files\Git\cmd\git.exe", @"C:\Program Files (x86)\Git\cmd\git.exe" })
+            if (File.Exists(c)) return c;
+        string pathEnv = Environment.GetEnvironmentVariable("Path") ?? "";
+        foreach (string d in pathEnv.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            try { string cand = Path.Combine(d.Trim(), "git.exe"); if (File.Exists(cand)) return cand; } catch { }
+        }
+        return null;
+    }
+
+    public IntegrationResult InstallSeep(Action<string> log)
+    {
+        string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AgentCompatHub", "Seep-Reverse-Lab");
+        if (!Directory.Exists(dir) || !File.Exists(Path.Combine(dir, "setup", "install.ps1")))
+        {
+            string? git = FindGitExe();
+            if (string.IsNullOrEmpty(git))
+                return new IntegrationResult(false, "未找到 git.exe，无法拉取 Seep-Reverse-Lab。", "", false, "missing_runtime", "安装 Git for Windows 后重试");
+            log("[Seep] 正在克隆 Seep-Reverse-Lab（GPL-3.0，约 300MB，按需下载）...");
+            var (grc, gout, gerr) = RunProcess(git, $"clone --depth 1 https://github.com/angusdevgo/Seep-Reverse-Lab \"{dir}\"", _store.PersistRoot, null, log, 300_000);
+            if (grc != 0) return new IntegrationResult(false, "克隆 Seep-Reverse-Lab 失败（退出码 " + grc + "）。", gerr, false, "network_failed", "检查网络或代理后重试");
+        }
+        string script = Path.Combine(dir, "setup", "install.ps1");
+        log("[Seep] 正在运行 setup/install.ps1 -NonInteractive ...");
+        var (rc, stdout, stderr) = RunProcess("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\" -NonInteractive", dir, null, log, 600_000);
+        if (rc != 0)
+            return new IntegrationResult(false, "Seep 工作台安装失败（退出码 " + rc + "）。", stderr, false, "script_failed", "查看日志中的 install.ps1 输出，或手动进入 " + dir + " 运行 setup/install.ps1");
+        return new IntegrationResult(true, "Seep 逆向工作台已安装（MCP: radare2/jadx/apktool/frida + 技能库），并已生成 DSH/Claude/OpenCode 配置。");
+    }
+
     // ---- Trae（吸收自海鸥的注入点：~/.trae 与 ~/.trae-cn 的 user_rules + memory） ----
     private string? _traeManualDir;
     public string? TraeManualDir { get => _traeManualDir; set => _traeManualDir = value; }

@@ -477,7 +477,7 @@ internal sealed class MainForm : Form
         toolsMenu.Items.Add("选择工具目录（永久生效）", null, (_, _) => PickToolsDir());
         toolsMenu.Items.Add("打开当前 tools 目录", null, (_, _) => OpenToolsFolder());
         toolsMenu.Items.Add("导出工具能力快照", null, (_, _) => ExportToolSnapshot());
-        toolsMenu.Items.Add("逆向工作台 (Seep) 状态 / 引导", null, (_, _) => ShowSeepStatus());
+        toolsMenu.Items.Add("逆向工作台 (Seep) 状态 / 一键部署", null, async (_, _) => await ShowSeepStatus());
         openToolsBtn.Click += (_, _) => toolsMenu.Show(openToolsBtn, new Point(0, openToolsBtn.Height));
 
         var aiTitle = new Label
@@ -974,7 +974,7 @@ internal sealed class MainForm : Form
         }
     }
 
-    private void ShowSeepStatus()
+    private async Task ShowSeepStatus()
     {
         var cap = ToolChain.Snapshot(_store).FirstOrDefault(c => c.Key == "seep");
         if (cap != null && cap.Found)
@@ -982,11 +982,12 @@ internal sealed class MainForm : Form
             MessageBox.Show(this, $"已检测到 Seep 逆向工作台：\n{cap.Path}\n\n它提供 radare2 / jadx / apktool / frida 的 MCP 封装与技能库。", "逆向工作台 (Seep)", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        const string msg = "未检测到 Seep 逆向工作台。\n\n它是外部可选组件（约 300MB，GPL-3.0，不随本包分发），补齐 radare2 / jadx / apktool / frida 的 MCP 封装与技能库：\n\n"
-            + "1. git clone https://github.com/angusdevgo/Seep-Reverse-Lab\n"
-            + "2. 在仓库目录运行 setup/install.ps1 -NonInteractive\n\n"
-            + "装好后回到这里点「刷新全部状态」即可识别。";
-        if (MessageBox.Show(this, msg, "逆向工作台 (Seep)", MessageBoxButtons.OK, MessageBoxIcon.Information) == DialogResult.OK) { }
+        const string msg = "未检测到 Seep 逆向工作台。\n\n它是外部可选组件（约 300MB，GPL-3.0，不随本包分发），补齐 radare2 / jadx / apktool / frida 的 MCP 封装与技能库。\n\n现在自动下载并安装吗？（git clone + setup/install.ps1 -NonInteractive）";
+        if (MessageBox.Show(this, msg, "逆向工作台 (Seep)", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+        {
+            await RunActionAsync("部署 Seep 逆向工作台", () => _integrators.InstallSeep(AppendLog), "seep");
+            RenderDepsDetails();
+        }
     }
 
     private void ExportToolSnapshot()

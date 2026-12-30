@@ -13,13 +13,19 @@
 
 ## 下载
 
-[LingJie-Merged-v1.3.0.exe](https://github.com/lenlanF/lingjie-agent-hub-merged/releases/download/v1.3.0/LingJie-Merged-v1.3.0.exe)（45.03 MB，SHA256 `3b65cdcf7afce7f718426d3065192cd6d70c446db6e7ca75452140fa4b0f030b`）
+[LingJie-Merged-v1.3.0.exe](https://github.com/lenlanF/lingjie-agent-hub-merged/releases/download/v1.3.0/LingJie-Merged-v1.3.0.exe)（45.03 MB，SHA256 `a0b16268c7b4df79635dc3b9f661ceab14ad4c35be69e97d39b55f7a0456783e`）
 
 ## 界面
 
 左侧依次为 DeepSeek Harness、WorkBuddy、Antigravity、Codex CLI、Claude Code、豆包桌面端、OpenCode、ZCode、Trae、依赖环境与工具。每端都有「一键集成 / 校验状态 / 选目录 / 还原 / 打开程序」。
 
-## v1.3.0 新增（吸收诛冬 / 海鸥）
+## v1.3.0 新增（吸收诛冬 / 海鸥 / hermes-seagull / dylix）
+
+- **海鸥 5 个技能移植**：`seagull-exploit`、`seagull-game-hack`、`seagull-license-security`、`seagull-pentest`、`seagull-reverse` 补上 YAML frontmatter，进入共享技能库（DSH 技能目录，随集成同步到 WorkBuddy 等端）。
+- **dylix 的 update_plan 工具移植进 DSH 引擎**：在 `lingjie-preset-engine` 注册 `update_plan`（最多 20 步、status 校验、返回 `model_reported: true / execution_verified: false`，只记录不证明）。
+- **Seep 一键部署**：「逆向工作台 (Seep)」从仅引导升级为自动 `git clone` + `setup/install.ps1 -NonInteractive`（GPL-3.0 外部组件，按需下载不随包分发）。
+
+## v1.3.0 首次发布（吸收诛冬 / 海鸥）
 
 - **Trae 端（第九端）**：支持国际版 `.trae` 与国内版 `.trae-cn`，写入 `user_rules/零界注入.md` 全局规则 + `memory/user_profile.md` 记忆双通道，带 `LINGJIE-INJECT` 标记，可校验、可还原；支持 `TRAE_HOME` 覆盖，命令行 `--integrate-trae` / `--revert-trae`。
 - **WorkBuddy 增强通道**（来自诛冬五通道）：在原有六轨之外追加 `outputStyle`（`output-styles/lingjie-armor.md`）与 `agent`（`agents/lingjie.md`，直接覆盖默认 agent instructions）两个高优先级通道，并备份后移除会反向改写人格的 `BOOTSTRAP.md`；还原时恢复原值与文件。

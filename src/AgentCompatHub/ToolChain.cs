@@ -101,7 +101,7 @@ internal static class ToolChain
         string user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         string? seep = null;
-        foreach (string c in new[] { Path.Combine(user, ".pi", "agent"), Path.Combine(user, "seep-kit"), Path.Combine(local, "seep"), Path.Combine(user, ".seep") })
+        foreach (string c in new[] { Path.Combine(user, ".pi", "agent"), Path.Combine(user, "seep-kit"), Path.Combine(local, "seep"), Path.Combine(user, ".seep"), Path.Combine(local, "AgentCompatHub", "Seep-Reverse-Lab") })
         {
             if (Directory.Exists(c)) { seep = c; break; }
         }

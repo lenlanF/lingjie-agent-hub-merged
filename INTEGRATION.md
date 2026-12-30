@@ -63,3 +63,14 @@
 | 1433223qqq-wbz/zhudong-workbuddy（MIT） | WorkBuddy 五通道：人格文件、SessionStart/UserPromptSubmit hook、outputStyle、memory、agent（覆盖默认 agent instructions）；BOOTSTRAP.md 会反向改写人格需清除 | **采纳两通道** | 原有六轨已覆盖 hook 等；新增 outputStyle 与 agent 两通道并清理 BOOTSTRAP.md（备份后），还原时恢复。其载荷加密+水印只防随手抄，不改变内容价值，未引入 |
 | vbox-Ai/Seagull（海鸥V8，主仓 MIT） | 九端安装脚本（比我们多 Trae）、memory/破甲记忆.md、seep-kit 逆向工作台（GPL-3.0，约 300MB） | **采纳 Trae 注入点 + Seep 引导** | Trae 的全局规则在 `~/.trae|~/.trae-cn/user_rules`，另有 `memory/user_profile.md` 第二通道，自行实现写入/标记/还原，未复制其脚本品牌；seep-kit 为 GPL-3.0 不随包分发，只做探测与安装引导 |
 | Ty14er/hermes-seagull（MIT） | Hermes Agent 的海鸥人格 profile + 5 个技能 | **不采纳** | 面向 Hermes Agent 的 profile 格式，与我们的客户端配置不兼容；技能内容与我们 DSH 技能库同质 |
+## 复核：不兼容 ≠ 不可用（改造后重新采纳）
+
+之前把「格式/平台不兼容」当成舍弃理由，现逐项改造：
+
+| 原判定 | 改造方式 | 结果 |
+|---|---|---|
+| hermes-seagull：面向 Hermes Agent，格式不兼容，不采纳 | 5 个 SKILL.md 补 YAML frontmatter（name/description），内容原样保留，放入 `tools/skills/` 并随构建进入共享技能库 | **已采纳**：5 个技能已进入 DSH 技能目录 |
+| dylix `update_plan`：模型侧工具，外壳无法下发，不采纳 | 改为在 DSH 插件 `lingjie-preset-engine` 的 `activate()` 里用 `ctx.tools.register` 注册同名工具，参数校验用 JS 重写 | **已采纳**：DSH 端可用 `update_plan` |
+| dylix `search_tools` 延迟加载 | 需要 hook 工具下发（宿主协议层），DSH 插件只能注册工具不能裁剪别家工具表 | **仍不可用**（不是格式不兼容，是当前插件 API 无此钩子） |
+| dylix 分层注册表/权限档/审批复查 | 属于 iOS App 内运行时；我们已把能力快照、错误码、审计移植到桌面外壳 | **部分采纳** |
+| 海鸥 seep-kit：GPL-3.0 不随包分发，只引导 | 改为「一键部署」：`git clone --depth 1` 到本机缓存目录后运行 `setup/install.ps1 -NonInteractive`，按需下载不随包分发 | **已采纳**：菜单可直接安装 |

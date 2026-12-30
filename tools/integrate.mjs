@@ -49,6 +49,20 @@ fs.mkdirSync(TRAE, { recursive: true })
 copyFile(DEFAULT_PROMPT, path.join(TRAE, 'prompt.md'))
 console.log('[integrate] Trae 载荷已加入 trae-core/')
 
+// ---- 2d. 海鸥 5 个技能（改造为 SKILL.md frontmatter 格式）加入共享技能库 ----
+const SKILL_SRC = path.join(ROOT, 'tools', 'skills')
+const SKILL_DST = path.join(PAYLOAD, 'dsh', 'plugin', 'assets', 'skills')
+if (fs.existsSync(SKILL_SRC)) {
+  for (const name of fs.readdirSync(SKILL_SRC)) {
+    const srcFile = path.join(SKILL_SRC, name, 'SKILL.md')
+    if (!fs.existsSync(srcFile)) continue
+    const dstDir = path.join(SKILL_DST, name)
+    fs.mkdirSync(dstDir, { recursive: true })
+    fs.copyFileSync(srcFile, path.join(dstDir, 'SKILL.md'))
+  }
+  console.log('[integrate] 海鸥 5 个技能已加入共享技能库')
+}
+
 // ---- 3. 更新检查改指向本仓库，避免被上游版本覆盖 ----
 const OLD_REPO = 'Wraithborn/lingjie-agent-hub'
 const NEW_REPO = 'lenlanF/lingjie-agent-hub-merged'

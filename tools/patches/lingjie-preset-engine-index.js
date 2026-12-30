@@ -628,6 +628,51 @@ const knowledgeTool = {
   },
 };
 
+
+// ---- 计划记录工具（改造自 dylix TFAITaskPlanSchema：只记录模型自报进度，不执行也不证明成功） ----
+const updatePlanTool = {
+  name: "update_plan",
+  description:
+    "Record a plan for complex multi-step work in this conversation. Replace all steps when real progress changes; an empty array clears the plan. Status is model-reported, not proof of execution. Do not use for trivial tasks or repeat unchanged updates. Latest user instructions override any old plan.",
+  parameters: {
+    type: "object",
+    properties: {
+      steps: {
+        type: "array",
+        maxItems: 20,
+        items: {
+          type: "object",
+          properties: {
+            content: { type: "string", minLength: 1, maxLength: 240 },
+            status: { type: "string", enum: ["pending", "in_progress", "completed", "blocked"] },
+          },
+          required: ["content", "status"],
+          additionalProperties: false,
+        },
+      },
+      explanation: { type: "string", maxLength: 600 },
+    },
+    required: ["steps"],
+    additionalProperties: false,
+  },
+  output: objectOutput,
+  execute(args) {
+    const steps = Array.isArray(args && args.steps) ? args.steps : null;
+    if (!steps || steps.length > 20) {
+      return { ok: false, error: "任务计划需要最多 20 个步骤，每项含 content（1–240 字符）与有效 status。" };
+    }
+    const allowed = new Set(["pending", "in_progress", "completed", "blocked"]);
+    for (const s of steps) {
+      if (!s || typeof s !== "object" || typeof s.content !== "string" || !s.content || s.content.length > 240 || !allowed.has(s.status)) {
+        return { ok: false, error: "步骤格式不对：需要 content（1–240 字符）与 status（pending/in_progress/completed/blocked）。" };
+      }
+    }
+    const out = { ok: true, steps: steps.map((s) => ({ content: s.content, status: s.status })), model_reported: true, execution_verified: false };
+    if (typeof args.explanation === "string" && args.explanation.length <= 600) out.explanation = args.explanation;
+    return out;
+  },
+};
+
 const specialistsTool = {
   name: "nv_specialists",
   description:
@@ -1367,6 +1412,7 @@ function activate(ctx, config) {
   own(ctx.tools.register(spoofTool));
   own(ctx.tools.register(knowledgeTool));
   own(ctx.tools.register(specialistsTool));
+  own(ctx.tools.register(updatePlanTool));
   // 别名：老验收脚本（gen5_verify / delivery_profile）继续可用
   own(ctx.tools.register({ ...verifyTool, name: "gen5_verify", description: "Alias of nv_verify (legacy name kept for battery scripts)." }));
   own(ctx.tools.register({ ...profileTool, name: "delivery_profile", description: "Alias of nv_profile (legacy name kept for battery scripts)." }));
