@@ -104,3 +104,6 @@
 - 实现：`tools/patches/client.js` 的 SuiteChip 改为单图标 + 弹出菜单（`menuitemcheckbox` 两项：零界走 `/genn/scope` 的 `enabled` 开关；Lab 总闸读写 `/seep-workbench/api` 的 `{action:'lab', active, enabled}`，并显示 `injecting` 状态）；去掉原 ⚙ 独立按钮，改为菜单里的「打开零界配置面板」。
 - 移除 seep-lab 自带的 `conversation.input.right` Lab 按钮注册（仓库源码 + profile 副本同步修改；`InstallSeep` 与 `tools/deploy-seep.ps1` 增加去按钮补丁，且安装后会把带补丁的 `index.js`/`client.js` 同步进 profile 副本，防 pnpm 复制安装导致补丁丢失）。
 - 验证：DSH Web UI 快照显示输入区只剩 `button "零界与 Lab 总闸"`，不再有独立 Lab 按钮；`/seep-workbench/api` 返回 `{ok:true, lab:{enabled:true, injecting:false,...}}`；seep 状态文件 150 技能、`has apkseep=true`。
+## 文档补充：三个开关的场景说明（2026-12-30）
+
+已在 README 增加「三个开关怎么配合」一节：零界·深度模式 Agent 预设（会话级，决定是否挂载零界引擎）、零界总开关（全局 enabled，关掉则任何会话都不激活）、Lab 总闸（Seep 自己的会话级 lab 模式，控制纪律注入与敏感词改写）。并列出全部开启、只开零界、只开 Lab、都关四种组合及注意事项（零界总开关关掉时选深度模式预设也不生效；Lab 与零界互相独立）。
