@@ -83,3 +83,12 @@
 - `dsh-plugin-setup.py` 要求 PATH 里有 `dsh`；本机 `where dsh` 找不到，且自带 `dsh.cmd` 指向 `resources\app.asar\...\cli.js` 不存在。程序在 `%LOCALAPPDATA%\AgentCompatHub\bin\dsh.cmd` 生成转发脚本指向 `resources\app\dsh\...\cli.js`，实测 `--version` 输出 `0.4.0-rc.1`。
 - 手动/兜底步骤写入仓库 `tools/deploy-seep.ps1`（ZIP 下载→解压→dsh 转发→extract-deps→install-python→dsh-plugin-setup→verify-dsh），与 exe 内按钮同一套逻辑。
 - 未验证：完整 230MB 下载 + install-python + dsh-plugin-setup 端到端（耗时过长，仅验证了 dsh 转发与脚本参数）。
+## Seep 端到端实测记录（2026-12-30）
+
+- 下载：`codeload.github.com/angusdevgo/Seep-Reverse-Lab/zip/refs/heads/main`，实测 238,534,292 字节（约 45 分钟，约 88KB/s）；`git clone --depth 1` 两次均失败（schannel close_notify / early EOF）。
+- 解压：`tar.exe -xf ... -C E:\Agent\tools\seep --strip-components=1`，占用约 312MB。
+- 依赖：`setup/extract-deps.ps1` 解压 3 个离线包；独立 venv `~/.pi/agent/seep-venv` 安装 mcp / pytest / frida-tools。
+- DSH 插件安装：`python setup/dsh-plugin-setup.py --profile desktop --root E:\Agent\tools\seep`，写入 profile `dependencies.seep-lab = file:E:/Agent/tools/seep/packages/seep-lab`、`dsh.profile.bundles` 加入 `seep-lab`、`cordis.patch.yml` 追加 `seep-workbench-boot`（repoRoot）。
+- 实跑中修掉的坑：① pnpm store 在 C: 而 profile 在 E:，报 `ERR_PNPM_UNEXPECTED_STORE`，用 pnpm 全局 `store-dir` 对齐既有 store 解决；② DSH 0.4.0-rc.1 自带 `dsh.cmd` 指向不存在的 `app.asar` 路径，改为生成 `dsh-shim.mjs` 调 `runDesktopCli(resources\runtime)`；③ seep-lab 的 SkillFilesystem 默认 providerName 与宿主默认 `filesystem` 同名冲突，技能注册不上，改为 `seep-filesystem`；④ pnpm 把未写入 package.json 的 `dsh-reverse-suite` 挪进 `.ignored`，装完自动移回。
+- 校验：`python setup/verify-dsh.py --profile desktop --json` → `{"earned":102,"total":102,"rate":100}`，`missing: []`；状态文件 `~/.dsh/seep-workbench.status.json` 技能数 150（含 apkseep 等）。
+- 上述修复已写进 `Integrators.InstallSeep` 与 `tools/deploy-seep.ps1`，重新安装可复现。

@@ -710,11 +710,24 @@ internal sealed class Integrators
     // =========================================================================
 
     // ---- Seep 逆向工作台（外部 GPL-3.0 组件，按需下载安装，不随包分发） ----
+    private static string GetToolsDirForSeep()
+    {
+        string? env = Environment.GetEnvironmentVariable("LINGJIE_TOOLS_DIR") ?? Environment.GetEnvironmentVariable("DSH_TOOLS_DIR");
+        if (!string.IsNullOrWhiteSpace(env) && Directory.Exists(env.Trim())) return Path.GetFullPath(env.Trim());
+        string cfg = Path.Combine(Path.GetDirectoryName(Program.CurrentExePath) ?? Environment.CurrentDirectory, "tools-dir.txt");
+        if (File.Exists(cfg))
+        {
+            string txt = File.ReadAllText(cfg, Encoding.UTF8).Trim();
+            if (!string.IsNullOrWhiteSpace(txt) && Directory.Exists(txt)) return Path.GetFullPath(txt);
+        }
+        return Path.Combine(Path.GetDirectoryName(Program.CurrentExePath) ?? Environment.CurrentDirectory, "tools");
+    }
+
     public static string? FindSeepDir()
     {
         string user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        foreach (string c in new[] { Path.Combine(local, "AgentCompatHub", "Seep-Reverse-Lab"), Path.Combine(user, "Seep-Reverse-Lab"), Path.Combine(user, "seep-kit") })
+        foreach (string c in new[] { Path.Combine(GetToolsDirForSeep(), "seep"), Path.Combine(local, "AgentCompatHub", "Seep-Reverse-Lab"), Path.Combine(user, "Seep-Reverse-Lab"), Path.Combine(user, "seep-kit") })
             if (Directory.Exists(c) && File.Exists(Path.Combine(c, "setup", "install.ps1"))) return c;
         return null;
     }
@@ -749,12 +762,21 @@ internal sealed class Integrators
         string exe = Path.Combine(host.InstallDir, "DeepSeek Harness.exe");
         if (!File.Exists(exe)) exe = host.ExePath;
         if (string.IsNullOrEmpty(exe) || !File.Exists(exe)) return null;
+        // cli.js 在解包安装（无 app.asar）时把 runtime 目录算成 resources\\app\\runtime（不存在）；
+        // 用 runDesktopCli 直接传真实的 resources\\runtime，pnpm 才能被找到。
+        string runtimeDir = Path.Combine(host.InstallDir, "resources", "runtime");
+        if (!Directory.Exists(runtimeDir)) return null;
         string bin = Path.Combine(_store.PersistRoot, "bin");
         Directory.CreateDirectory(bin);
+        string cliUrl = new Uri(cli).AbsoluteUri;
+        var ser = new System.Web.Script.Serialization.JavaScriptSerializer();
+        string mjs = "import { runDesktopCli } from " + ser.Serialize(cliUrl) + ";\nawait runDesktopCli(" + ser.Serialize(runtimeDir) + ");\n";
+        string shimMjs = Path.Combine(bin, "dsh-shim.mjs");
+        File.WriteAllText(shimMjs, mjs, new UTF8Encoding(false));
         string shim = Path.Combine(bin, "dsh.cmd");
-        string content = "@echo off\r\nsetlocal\r\nset \"ELECTRON_RUN_AS_NODE=1\"\r\n\"" + exe + "\" --expose-internals \"" + cli + "\" %*\r\nexit /b %errorlevel%\r\n";
+        string content = "@echo off\r\nsetlocal\r\nset \"ELECTRON_RUN_AS_NODE=1\"\r\n\"" + exe + "\" --expose-internals \"%~dp0dsh-shim.mjs\" %*\r\nexit /b %errorlevel%\r\n";
         File.WriteAllText(shim, content, new UTF8Encoding(false));
-        log($"[Seep] 已生成 dsh CLI 转发脚本: {shim}");
+        log($"[Seep] 已生成 dsh CLI 转发脚本: {shim} -> {runtimeDir}");
         return bin;
     }
 
@@ -777,16 +799,16 @@ internal sealed class Integrators
 
     public IntegrationResult InstallSeep(Action<string> log)
     {
-        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        string dir = Path.Combine(local, "AgentCompatHub", "Seep-Reverse-Lab");
+        // 安装到与现有工具同一根目录（ToolsDir，默认 E:\Agent\tools）
+        string dir = Path.Combine(_store.ToolsDir, "seep");
         string zip = Path.Combine(_store.PersistRoot, "seep-repo.zip");
 
         // 1) 获取仓库：ZIP 断点续传优先（实测本机 git clone 两次都因连接中断失败），git clone 作为备用
         if (!SeepRepoReady(dir))
         {
             string url = "https://codeload.github.com/angusdevgo/Seep-Reverse-Lab/zip/refs/heads/main";
-            log("[Seep] 正在下载 Seep-Reverse-Lab ZIP（约 230MB，支持断点续传，耗时可能较长）...");
-            var (crc, cout, cerr) = RunProcess("curl.exe", $"-L --retry 5 -C - --max-time 2400 -o \"{zip}\" \"{url}\"", _store.PersistRoot, null, log, 2_500_000);
+            log("[Seep] 正在下载 Seep-Reverse-Lab ZIP（约 230MB；codeload 不支持 Range 续传，单次最长 60 分钟）...");
+            var (crc, cout, cerr) = RunProcess("curl.exe", $"-L --retry 5 --retry-delay 3 --max-time 3600 -o \"{zip}\" \"{url}\"", _store.PersistRoot, null, log, 3_700_000);
             bool zipOk = crc == 0 && File.Exists(zip);
             if (zipOk)
             {
@@ -819,21 +841,71 @@ internal sealed class Integrators
             }
         }
 
+        // 1b) 给 seep-lab 的技能提供者起独立名字：宿主默认 filesystem provider 同名会冲突，导致技能注册不上
+        try
+        {
+            string seepIdx = Path.Combine(dir, "packages", "seep-lab", "lib", "index.js");
+            if (File.Exists(seepIdx))
+            {
+                string code = File.ReadAllText(seepIdx, Encoding.UTF8);
+                const string oldCall = "ctx.plugin(SkillFilesystem, { customSkillDirs: skillDirs });";
+                if (code.Contains(oldCall))
+                {
+                    code = code.Replace(oldCall, "ctx.plugin(SkillFilesystem, { providerName: 'seep-filesystem', customSkillDirs: skillDirs });");
+                    File.WriteAllText(seepIdx, code, new UTF8Encoding(false));
+                    log("[Seep] 已给技能提供者设置独立 providerName（避免与宿主默认 filesystem 冲突）");
+                }
+            }
+        }
+        catch (Exception ex) { log("[Seep] providerName 补丁提示：" + ex.Message); }
+
         // 2) 生成 dsh.cmd 转发脚本（Seep 的 dsh-plugin-setup.py 需要 PATH 里有 dsh）
         string? dshBin = EnsureDshCliShim(log);
         string dshHome = HostLocator.ResolveDshHome();
         string profile = "desktop";
         if (!Directory.Exists(Path.Combine(dshHome, "profiles", profile)) && Directory.Exists(Path.Combine(dshHome, "profiles", "web")))
             profile = "web";
+        // Python 依赖装进独立 venv（~/.pi/agent/seep-venv），不污染 DSH 自带 Python
+        string venvDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".pi", "agent", "seep-venv");
+        string venvPy = Path.Combine(venvDir, "Scripts", "python.exe");
+        if (!File.Exists(venvPy))
+        {
+            log("[Seep] 创建独立 Python 虚拟环境: " + venvDir);
+            var (vrc, vout, verr) = RunProcess(_store.PythonExePath, $"-m venv \"{venvDir}\"", _store.PersistRoot, null, log, 300_000);
+            if (vrc != 0) log("[Seep] venv 创建失败：" + FirstLine(verr) + "（将回退到 DSH 自带 Python）");
+        }
         var env = new Dictionary<string, string>
         {
             ["DSH_HOME"] = dshHome,
-            ["SEEP_PYTHON"] = _store.PythonExePath,
+            ["SEEP_PYTHON"] = File.Exists(venvPy) ? venvPy : _store.PythonExePath,
             ["PYTHONIOENCODING"] = "utf-8",
             ["PYTHONUTF8"] = "1"
         };
         if (!string.IsNullOrEmpty(dshBin))
             env["PATH"] = dshBin + ";" + (Environment.GetEnvironmentVariable("Path") ?? "");
+
+        // 2b) 修正 pnpm store 路径：profile 在 E: 而既有 node_modules 的 store 在 C:，不匹配会 ERR_PNPM_UNEXPECTED_STORE
+        try
+        {
+            string modulesYaml = Path.Combine(dshHome, "profiles", profile, "node_modules", ".modules.yaml");
+            if (File.Exists(modulesYaml))
+            {
+                var mm = Regex.Match(File.ReadAllText(modulesYaml, Encoding.UTF8), "\"storeDir\"\\s*:\\s*\"([^\"]+)\"");
+                if (mm.Success)
+                {
+                    var hostDsh = HostLocator.LocateDsh(_dshManualDir);
+                    string pnpmMjs = Path.Combine(hostDsh.InstallDir, "resources", "runtime", "primary-runtime", "dependencies", "pnpm", "bin", "pnpm.mjs");
+                    string dshExe = Path.Combine(hostDsh.InstallDir, "DeepSeek Harness.exe");
+                    if (File.Exists(pnpmMjs) && File.Exists(dshExe))
+                    {
+                        var pEnv = new Dictionary<string, string> { ["ELECTRON_RUN_AS_NODE"] = "1" };
+                        RunProcess(dshExe, $"--expose-internals \"{pnpmMjs}\" config set store-dir \"{mm.Groups[1].Value}\" --global", _store.PersistRoot, pEnv, log, 120_000);
+                        log("[Seep] 已把 pnpm 全局 store-dir 对齐到既有 node_modules 的 store: " + mm.Groups[1].Value);
+                    }
+                }
+            }
+        }
+        catch (Exception ex) { log("[Seep] pnpm store 对齐提示：" + ex.Message); }
 
         // 3) 解压离线依赖 → 安装 Python 依赖 → 装 DSH 插件（路线 B）
         foreach (var (scriptRel, timeout) in new[] { ("setup/extract-deps.ps1", 600_000), ("setup/install-python.ps1", 600_000) })
@@ -854,11 +926,49 @@ internal sealed class Integrators
                 false, "script_failed",
                 "查看日志中的 dsh-plugin-setup.py 输出；可手动进入 " + dir + " 运行 python setup/dsh-plugin-setup.py --profile " + profile);
 
+        // 4) pnpm 会把未写进 package.json 的零界插件 dsh-reverse-suite 移到 .ignored：移回来
+        try
+        {
+            string nm = Path.Combine(dshHome, "profiles", profile, "node_modules");
+            string ignored = Path.Combine(nm, ".ignored", "dsh-reverse-suite");
+            string live = Path.Combine(nm, "dsh-reverse-suite");
+            if (Directory.Exists(ignored) && !Directory.Exists(live)) { Directory.Move(ignored, live); log("[Seep] 已把被 pnpm 移走的 dsh-reverse-suite 移回 node_modules"); }
+        }
+        catch (Exception ex) { log("[Seep] 恢复 dsh-reverse-suite 提示：" + ex.Message); }
+        // 5) 把 Seep 技能同步进 DSH 默认技能目录，确保注册表可见
+        try
+        {
+            string user = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var roots = new[] { Path.Combine(dshHome, "skills"), Path.Combine(user, ".agents", "skills") };
+            var srcDirs = new[] { Path.Combine(dir, "Tool", "skill"), Path.Combine(dir, "Tool", "skill", "safe-skills") };
+            int copied = 0;
+            foreach (string sd in srcDirs)
+            {
+                if (!Directory.Exists(sd)) continue;
+                foreach (string sub in Directory.GetDirectories(sd))
+                {
+                    string name = Path.GetFileName(sub);
+                    if (name == "safe-skills") continue;
+                    if (!File.Exists(Path.Combine(sub, "SKILL.md"))) continue;
+                    foreach (string target in roots)
+                    {
+                        string dst = Path.Combine(target, name);
+                        if (Directory.Exists(dst)) continue;
+                        Directory.CreateDirectory(target);
+                        CopyDirectory(sub, dst);
+                        copied++;
+                    }
+                }
+            }
+            log($"[Seep] 已同步 {copied} 个 Seep 技能目录到 DSH/agents 技能目录");
+        }
+        catch (Exception ex) { log("[Seep] 同步技能提示：" + ex.Message); }
+
         string verifyPy = Path.Combine(dir, "setup", "verify-dsh.py");
         if (File.Exists(verifyPy))
         {
-            log("[Seep] 运行 verify-dsh.py 自检 ...");
-            RunProcess(_store.PythonExePath, $"\"{verifyPy}\"", dir, env, log, 300_000);
+            log("[Seep] 运行 verify-dsh.py --profile " + profile + " 自检 ...");
+            RunProcess(_store.PythonExePath, $"\"{verifyPy}\" --profile {profile}", dir, env, log, 300_000);
         }
         return new IntegrationResult(true, $"Seep 逆向工作台已装到 DSH（profile={profile}），重启 DSH 后在「Seep Lab」面板查看。");
     }
@@ -3032,4 +3142,3 @@ Write-Output $targets.Count
         return new IntegrationResult(true, "豆包普通对话守护进程已停止。");
     }
 }
-
