@@ -34,6 +34,18 @@ internal static class Program
 
         using (store)
         {
+            if (args.Contains("--seep-shim"))
+            {
+                var i = new Integrators(store);
+                return i.SeepShimSelfTest(Console.WriteLine) ? 0 : 1;
+            }
+            if (args.Contains("--seep-deploy"))
+            {
+                var i = new Integrators(store);
+                var res = i.InstallSeep(Console.WriteLine);
+                Console.WriteLine($"{(res.Success ? "OK" : "FAIL")} | {res.Summary}");
+                return res.Success ? 0 : 1;
+            }
             if (args.Contains("--integrate-trae") || args.Contains("--revert-trae"))
             {
                 var integrators = new Integrators(store);

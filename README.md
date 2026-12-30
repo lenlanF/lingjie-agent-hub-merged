@@ -13,7 +13,7 @@
 
 ## 下载
 
-[LingJie-Merged-v1.3.0.exe](https://github.com/lenlanF/lingjie-agent-hub-merged/releases/download/v1.3.0/LingJie-Merged-v1.3.0.exe)（45.03 MB，SHA256 `a0b16268c7b4df79635dc3b9f661ceab14ad4c35be69e97d39b55f7a0456783e`）
+[LingJie-Merged-v1.3.0.exe](https://github.com/lenlanF/lingjie-agent-hub-merged/releases/download/v1.3.0/LingJie-Merged-v1.3.0.exe)（45.03 MB，SHA256 `91221478dcca9b8f1b2db445c64f8b1ac23820b1c25e4ed46a0c9ab05a22c626`）
 
 ## 界面
 
@@ -23,7 +23,7 @@
 
 - **海鸥 5 个技能移植**：`seagull-exploit`、`seagull-game-hack`、`seagull-license-security`、`seagull-pentest`、`seagull-reverse` 补上 YAML frontmatter，进入共享技能库（DSH 技能目录，随集成同步到 WorkBuddy 等端）。
 - **dylix 的 update_plan 工具移植进 DSH 引擎**：在 `lingjie-preset-engine` 注册 `update_plan`（最多 20 步、status 校验、返回 `model_reported: true / execution_verified: false`，只记录不证明）。
-- **Seep 一键部署**：「逆向工作台 (Seep)」从仅引导升级为自动 `git clone` + `setup/install.ps1 -NonInteractive`（GPL-3.0 外部组件，按需下载不随包分发）。
+- **Seep 一键部署（已按实测修正）**：本机实测 `git clone` 两次都因连接中断失败（schannel close_notify / early EOF），改为 **ZIP 断点续传优先**（codeload，实测约 112KB/s，230MB 约需 30 分钟），失败再回退 git clone；安装路线改为 DSH 专用 `setup/dsh-plugin-setup.py --profile desktop`（原来的 `install.ps1` 是 Pi Agent 路线）；DSH 0.4.0-rc.1 自带的 `dsh.cmd` 指向不存在的 app.asar 路径，程序会自动生成指向解包 cli.js 的转发脚本（实测输出 `0.4.0-rc.1`）。手动步骤在仓库 `tools/deploy-seep.ps1`。
 
 ## v1.3.0 首次发布（吸收诛冬 / 海鸥）
 

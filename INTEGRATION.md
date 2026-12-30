@@ -74,3 +74,12 @@
 | dylix `search_tools` 延迟加载 | 需要 hook 工具下发（宿主协议层），DSH 插件只能注册工具不能裁剪别家工具表 | **仍不可用**（不是格式不兼容，是当前插件 API 无此钩子） |
 | dylix 分层注册表/权限档/审批复查 | 属于 iOS App 内运行时；我们已把能力快照、错误码、审计移植到桌面外壳 | **部分采纳** |
 | 海鸥 seep-kit：GPL-3.0 不随包分发，只引导 | 改为「一键部署」：`git clone --depth 1` 到本机缓存目录后运行 `setup/install.ps1 -NonInteractive`，按需下载不随包分发 | **已采纳**：菜单可直接安装 |
+## Seep 一键部署的实测与修正（2026-12-30）
+
+- 仓库存在：`angusdevgo/Seep-Reverse-Lab`（GPL-3.0，约 229MB，默认分支 main），含 `setup/dsh-plugin-setup.py`、`setup/verify-dsh.py`、`setup/extract-deps.ps1`、`setup/install-python.ps1`。
+- `git clone --depth 1` 实测失败：直连 `schannel: server closed abruptly`（93 秒）；带代理 + HTTP/1.1 `early EOF / fetch-pack invalid index-pack`（约 5 分钟）。不能作为唯一路径。
+- codeload ZIP 可下载但慢：实测约 112KB/s，230MB 约 30 分钟；改用 `curl -C -` 断点续传，ZIP 为优先路径、git clone 为备用。
+- `setup/install.ps1` 是 Pi Agent 总控路线；DSH 应走 `python setup/dsh-plugin-setup.py --profile desktop --root <dir>`（脚本默认 profile=web，需显式 desktop）。
+- `dsh-plugin-setup.py` 要求 PATH 里有 `dsh`；本机 `where dsh` 找不到，且自带 `dsh.cmd` 指向 `resources\app.asar\...\cli.js` 不存在。程序在 `%LOCALAPPDATA%\AgentCompatHub\bin\dsh.cmd` 生成转发脚本指向 `resources\app\dsh\...\cli.js`，实测 `--version` 输出 `0.4.0-rc.1`。
+- 手动/兜底步骤写入仓库 `tools/deploy-seep.ps1`（ZIP 下载→解压→dsh 转发→extract-deps→install-python→dsh-plugin-setup→verify-dsh），与 exe 内按钮同一套逻辑。
+- 未验证：完整 230MB 下载 + install-python + dsh-plugin-setup 端到端（耗时过长，仅验证了 dsh 转发与脚本参数）。

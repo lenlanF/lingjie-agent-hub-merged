@@ -731,24 +731,136 @@ internal sealed class Integrators
         return null;
     }
 
+    private static string FirstLine(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return "";
+        int i = s.IndexOfAny(new[] { '\r', '\n' });
+        return i < 0 ? s.Trim() : s.Substring(0, i).Trim();
+    }
+
+    // DSH 0.4.0-rc.1 自带 dsh.cmd 指向 app.asar 路径，解包安装时该文件不存在；
+    // 这里在持久化目录生成一个指向解包 cli.js 的 dsh.cmd 供 Seep 安装脚本调用。
+    private string? EnsureDshCliShim(Action<string> log)
+    {
+        var host = HostLocator.LocateDsh(_dshManualDir);
+        if (string.IsNullOrEmpty(host.InstallDir)) return null;
+        string cli = Path.Combine(host.InstallDir, "resources", "app", "dsh", "node_modules", "@deepseek-ai", "dsh-desktop-host", "lib", "cli.js");
+        if (!File.Exists(cli)) return null;
+        string exe = Path.Combine(host.InstallDir, "DeepSeek Harness.exe");
+        if (!File.Exists(exe)) exe = host.ExePath;
+        if (string.IsNullOrEmpty(exe) || !File.Exists(exe)) return null;
+        string bin = Path.Combine(_store.PersistRoot, "bin");
+        Directory.CreateDirectory(bin);
+        string shim = Path.Combine(bin, "dsh.cmd");
+        string content = "@echo off\r\nsetlocal\r\nset \"ELECTRON_RUN_AS_NODE=1\"\r\n\"" + exe + "\" --expose-internals \"" + cli + "\" %*\r\nexit /b %errorlevel%\r\n";
+        File.WriteAllText(shim, content, new UTF8Encoding(false));
+        log($"[Seep] 已生成 dsh CLI 转发脚本: {shim}");
+        return bin;
+    }
+
+    private static bool SeepRepoReady(string dir) => File.Exists(Path.Combine(dir, "setup", "dsh-plugin-setup.py"));
+
+    public bool SeepShimSelfTest(Action<string> log)
+    {
+        string? bin = EnsureDshCliShim(log);
+        if (string.IsNullOrEmpty(bin)) { log("[Seep] 无法生成 dsh 转发脚本（未找到 DSH 解包 CLI）"); return false; }
+        string shim = Path.Combine(bin, "dsh.cmd");
+        var (rc, stdout, stderr) = RunProcess(shim, "--version", bin, null, log, 60_000);
+        log($"[Seep] dsh 转发脚本自检: exit={rc} out={FirstLine(stdout)} err={FirstLine(stderr)}");
+        return rc == 0 && !string.IsNullOrWhiteSpace(stdout);
+    }
+
+    private static void ClearPartialDir(string dir)
+    {
+        try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
+    }
+
     public IntegrationResult InstallSeep(Action<string> log)
     {
-        string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AgentCompatHub", "Seep-Reverse-Lab");
-        if (!Directory.Exists(dir) || !File.Exists(Path.Combine(dir, "setup", "install.ps1")))
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string dir = Path.Combine(local, "AgentCompatHub", "Seep-Reverse-Lab");
+        string zip = Path.Combine(_store.PersistRoot, "seep-repo.zip");
+
+        // 1) 获取仓库：ZIP 断点续传优先（实测本机 git clone 两次都因连接中断失败），git clone 作为备用
+        if (!SeepRepoReady(dir))
         {
-            string? git = FindGitExe();
-            if (string.IsNullOrEmpty(git))
-                return new IntegrationResult(false, "未找到 git.exe，无法拉取 Seep-Reverse-Lab。", "", false, "missing_runtime", "安装 Git for Windows 后重试");
-            log("[Seep] 正在克隆 Seep-Reverse-Lab（GPL-3.0，约 300MB，按需下载）...");
-            var (grc, gout, gerr) = RunProcess(git, $"clone --depth 1 https://github.com/angusdevgo/Seep-Reverse-Lab \"{dir}\"", _store.PersistRoot, null, log, 300_000);
-            if (grc != 0) return new IntegrationResult(false, "克隆 Seep-Reverse-Lab 失败（退出码 " + grc + "）。", gerr, false, "network_failed", "检查网络或代理后重试");
+            string url = "https://codeload.github.com/angusdevgo/Seep-Reverse-Lab/zip/refs/heads/main";
+            log("[Seep] 正在下载 Seep-Reverse-Lab ZIP（约 230MB，支持断点续传，耗时可能较长）...");
+            var (crc, cout, cerr) = RunProcess("curl.exe", $"-L --retry 5 -C - --max-time 2400 -o \"{zip}\" \"{url}\"", _store.PersistRoot, null, log, 2_500_000);
+            bool zipOk = crc == 0 && File.Exists(zip);
+            if (zipOk)
+            {
+                ClearPartialDir(dir);
+                Directory.CreateDirectory(dir);
+                var (trc, tout, terr) = RunProcess("tar.exe", $"-xf \"{zip}\" -C \"{dir}\" --strip-components=1", _store.PersistRoot, null, log, 600_000);
+                if (trc != 0 || !SeepRepoReady(dir))
+                {
+                    log("[Seep] ZIP 解压后未找到 setup/dsh-plugin-setup.py：" + FirstLine(terr));
+                    ClearPartialDir(dir);
+                    zipOk = false;
+                }
+            }
+            if (!zipOk)
+            {
+                string? git = FindGitExe();
+                if (!string.IsNullOrEmpty(git))
+                {
+                    log("[Seep] ZIP 回退失败，尝试 git clone --depth 1 ...");
+                    ClearPartialDir(dir);
+                    var (grc, gout, gerr) = RunProcess(git, $"-c http.version=HTTP/1.1 clone --depth 1 https://github.com/angusdevgo/Seep-Reverse-Lab.git \"{dir}\"", _store.PersistRoot, null, log, 600_000);
+                    if (grc != 0 || !SeepRepoReady(dir)) log("[Seep] git clone 也失败：" + FirstLine(gerr));
+                }
+            }
+            if (!SeepRepoReady(dir))
+            {
+                return new IntegrationResult(false, "Seep 仓库获取失败（ZIP 与 git clone 都未完成）。", cerr,
+                    false, "network_failed",
+                    "可手动在浏览器打开 https://github.com/angusdevgo/Seep-Reverse-Lab 下载 ZIP，解压到 " + dir + "（确保有 setup\\dsh-plugin-setup.py）后重试；步骤也写在本仓库 README 的 Seep 一节");
+            }
         }
-        string script = Path.Combine(dir, "setup", "install.ps1");
-        log("[Seep] 正在运行 setup/install.ps1 -NonInteractive ...");
-        var (rc, stdout, stderr) = RunProcess("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\" -NonInteractive", dir, null, log, 600_000);
+
+        // 2) 生成 dsh.cmd 转发脚本（Seep 的 dsh-plugin-setup.py 需要 PATH 里有 dsh）
+        string? dshBin = EnsureDshCliShim(log);
+        string dshHome = HostLocator.ResolveDshHome();
+        string profile = "desktop";
+        if (!Directory.Exists(Path.Combine(dshHome, "profiles", profile)) && Directory.Exists(Path.Combine(dshHome, "profiles", "web")))
+            profile = "web";
+        var env = new Dictionary<string, string>
+        {
+            ["DSH_HOME"] = dshHome,
+            ["SEEP_PYTHON"] = _store.PythonExePath,
+            ["PYTHONIOENCODING"] = "utf-8",
+            ["PYTHONUTF8"] = "1"
+        };
+        if (!string.IsNullOrEmpty(dshBin))
+            env["PATH"] = dshBin + ";" + (Environment.GetEnvironmentVariable("Path") ?? "");
+
+        // 3) 解压离线依赖 → 安装 Python 依赖 → 装 DSH 插件（路线 B）
+        foreach (var (scriptRel, timeout) in new[] { ("setup/extract-deps.ps1", 600_000), ("setup/install-python.ps1", 600_000) })
+        {
+            string sp = Path.Combine(dir, scriptRel.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(sp)) { log($"[Seep] 跳过不存在的脚本: {scriptRel}"); continue; }
+            log($"[Seep] 运行 {scriptRel} ...");
+            var (rc1, _, err1) = RunProcess("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -File \"{sp}\"", dir, env, log, timeout);
+            if (rc1 != 0) log($"[Seep] {scriptRel} 退出码 {rc1}：{FirstLine(err1)}（继续尝试下一步）");
+        }
+
+        string setupPy = Path.Combine(dir, "setup", "dsh-plugin-setup.py");
+        log($"[Seep] 运行 dsh-plugin-setup.py --profile {profile} --root \"{dir}\" ...");
+        var (rc, stdout, stderr) = RunProcess(_store.PythonExePath,
+            $"\"{setupPy}\" --profile {profile} --root \"{dir}\"", dir, env, log, 600_000);
         if (rc != 0)
-            return new IntegrationResult(false, "Seep 工作台安装失败（退出码 " + rc + "）。", stderr, false, "script_failed", "查看日志中的 install.ps1 输出，或手动进入 " + dir + " 运行 setup/install.ps1");
-        return new IntegrationResult(true, "Seep 逆向工作台已安装（MCP: radare2/jadx/apktool/frida + 技能库），并已生成 DSH/Claude/OpenCode 配置。");
+            return new IntegrationResult(false, "Seep DSH 插件安装失败（退出码 " + rc + "）。", stdout + "\n" + stderr,
+                false, "script_failed",
+                "查看日志中的 dsh-plugin-setup.py 输出；可手动进入 " + dir + " 运行 python setup/dsh-plugin-setup.py --profile " + profile);
+
+        string verifyPy = Path.Combine(dir, "setup", "verify-dsh.py");
+        if (File.Exists(verifyPy))
+        {
+            log("[Seep] 运行 verify-dsh.py 自检 ...");
+            RunProcess(_store.PythonExePath, $"\"{verifyPy}\"", dir, env, log, 300_000);
+        }
+        return new IntegrationResult(true, $"Seep 逆向工作台已装到 DSH（profile={profile}），重启 DSH 后在「Seep Lab」面板查看。");
     }
 
     // ---- Trae（吸收自海鸥的注入点：~/.trae 与 ~/.trae-cn 的 user_rules + memory） ----
