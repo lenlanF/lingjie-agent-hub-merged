@@ -471,8 +471,12 @@ internal sealed class MainForm : Form
         var writePathBtn = MakeSubBtn("写入 PATH", 110, 38, new Point(394, 298));
         writePathBtn.Click += async (_, _) => await RunWritePathAsync();
 
-        var openToolsBtn = MakeSubBtn("打开 tools 目录", 144, 38, new Point(514, 298));
-        openToolsBtn.Click += (_, _) => OpenToolsFolder();
+        var openToolsBtn = MakeSubBtn("工具目录 ▾", 144, 38, new Point(514, 298));
+        var toolsMenu = new ContextMenuStrip();
+        toolsMenu.Items.Add("选择工具目录（永久生效）", null, (_, _) => PickToolsDir());
+        toolsMenu.Items.Add("打开当前 tools 目录", null, (_, _) => OpenToolsFolder());
+        toolsMenu.Items.Add("导出工具能力快照", null, (_, _) => ExportToolSnapshot());
+        openToolsBtn.Click += (_, _) => toolsMenu.Show(openToolsBtn, new Point(0, openToolsBtn.Height));
 
         var aiTitle = new Label
         {
@@ -938,6 +942,39 @@ internal sealed class MainForm : Form
         }
     }
 
+    private void PickToolsDir()
+    {
+        using var dlg = new FolderBrowserDialog { Description = "选择依赖环境与工具的安装根目录（含 engines 与 ext）" };
+        if (dlg.ShowDialog(this) != DialogResult.OK || string.IsNullOrWhiteSpace(dlg.SelectedPath)) return;
+        try
+        {
+            File.WriteAllText(Path.Combine(_store.ExeDir, "tools-dir.txt"), dlg.SelectedPath.Trim(), new System.Text.UTF8Encoding(false));
+            AppendLog($"[工具目录] 已设为 {dlg.SelectedPath.Trim()}（写入 tools-dir.txt，重启后仍生效）");
+            RenderDepsDetails();
+            ToolChain.AppendAudit("tools_dir", dlg.SelectedPath.Trim(), true, "ok");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"保存工具目录失败：{ex.Message}", "工具目录", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void ExportToolSnapshot()
+    {
+        try
+        {
+            string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            string file = Path.Combine(desktop, $"零界-工具能力快照-{DateTime.Now:yyyyMMdd-HHmmss}.json");
+            File.WriteAllText(file, ToolChain.SnapshotJson(_store), new System.Text.UTF8Encoding(false));
+            AppendLog($"[导出] 工具能力快照已保存: {file}");
+            ToolChain.AppendAudit("tool_snapshot", file, true, "ok");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"导出失败：{ex.Message}", "工具能力快照", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
     private void UpdateState(string key, IntegrationResult res)
     {
         if (InvokeRequired) { BeginInvoke(() => UpdateState(key, res)); return; }
@@ -1056,8 +1093,11 @@ internal sealed class MainForm : Form
             UpdateState(key, res);
             AppendLog($"[{(res.Success ? "完成" : "失败")}] {res.Summary}");
             if (!string.IsNullOrWhiteSpace(res.Detail)) AppendLog($"  {res.Detail}");
+            if (!string.IsNullOrWhiteSpace(res.Recovery)) AppendLog($"  恢复建议: {res.Recovery}");
             _footerStatus.Text = res.Summary;
-            MessageBox.Show(this, res.Summary, name, MessageBoxButtons.OK,
+            ToolChain.AppendAudit(name, key, res.Success, res.Code, res.Summary + " " + res.Detail);
+            string msg = res.Summary + (string.IsNullOrWhiteSpace(res.Recovery) ? "" : "\n\n恢复建议：" + res.Recovery);
+            MessageBox.Show(this, msg, name, MessageBoxButtons.OK,
                 res.Success ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         }
         catch (Exception ex)
@@ -1082,8 +1122,11 @@ internal sealed class MainForm : Form
             statusTarget.Text = (res.Success ? "● " : "○ ") + res.Summary;
             statusTarget.ForeColor = res.Success ? DotGreen : DotAmber;
             AppendLog($"[{(res.Success ? "完成" : "失败")}] {res.Summary}");
+            if (!string.IsNullOrWhiteSpace(res.Recovery)) AppendLog($"  恢复建议: {res.Recovery}");
             _footerStatus.Text = res.Summary;
-            MessageBox.Show(this, res.Summary, name, MessageBoxButtons.OK,
+            ToolChain.AppendAudit(name, "extra", res.Success, res.Code, res.Summary);
+            string msg = res.Summary + (string.IsNullOrWhiteSpace(res.Recovery) ? "" : "\n\n恢复建议：" + res.Recovery);
+            MessageBox.Show(this, msg, name, MessageBoxButtons.OK,
                 res.Success ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         }
         catch (Exception ex)
@@ -1125,6 +1168,8 @@ internal sealed class MainForm : Form
             sb.AppendLine($"Node: {_store.ResolveNodeExe().Path} ({_store.ResolveNodeExe().Source})");
             sb.AppendLine($"Python: {_store.ResolvePythonExe().Path} ({_store.ResolvePythonExe().Source})");
             sb.AppendLine($"Java: {_store.ResolveJavaExe().Path} ({_store.ResolveJavaExe().Source})");
+            sb.AppendLine($"工具目录: {_store.ToolsDir}");
+            sb.AppendLine($"REA / 移动端 / 原生: {_store.ResolveReaEngine().Source} | {_store.ResolveMobileTools().Source} | {_store.ResolveNativeTools().Source}");
             sb.AppendLine($"上游代理探测: {HostLocator.DetectUpstreamProxy() ?? "(未检测到)"}");
             sb.AppendLine($"本地网关50100: {(HostLocator.IsLocalPortOpen(50100, 300) ? "LISTENING" : "CLOSED")}");
             sb.AppendLine();
@@ -1134,6 +1179,13 @@ internal sealed class MainForm : Form
                 string st = _lastResults.TryGetValue(kv.Key, out var r) ? $"{r.Success} | {r.Summary}" : "未检测";
                 sb.AppendLine($"[{kv.Key.ToUpperInvariant()}] 目录={kv.Value.InstallDir} | 来源={kv.Value.DetectSource} | 数据={kv.Value.DataDir} | 状态={st}");
             }
+            sb.AppendLine();
+            sb.AppendLine("--- 工具能力快照 ---");
+            foreach (var cap in ToolChain.Snapshot(_store))
+                sb.AppendLine($"[{cap.Key}] {cap.Label} | {cap.Role} | 命中={cap.Found} 来源={cap.Source} 探测根={cap.ProbeRoot} 命中文件={cap.HitFile} {(cap.Code != "" ? "错误码=" + cap.Code + " 恢复=" + cap.Recovery : "")}");
+            sb.AppendLine();
+            sb.AppendLine("--- 最近审计（最多 256 条，不含正文） ---");
+            sb.AppendLine(ToolChain.RecentAuditText(256));
             sb.AppendLine();
             sb.AppendLine("--- 运行日志 ---");
             sb.AppendLine(_logBox.Text);

@@ -6,7 +6,7 @@ using System.Web.Script.Serialization;
 
 namespace AgentCompatHub;
 
-internal sealed record IntegrationResult(bool Success, string Summary, string Detail = "", bool NeedsUpgrade = false);
+internal sealed record IntegrationResult(bool Success, string Summary, string Detail = "", bool NeedsUpgrade = false, string Code = "", string Recovery = "");
 
 /// <summary>
 /// 三端（DSH / WorkBuddy / Antigravity）统一集成、状态自检与还原执行器。
@@ -316,7 +316,7 @@ internal sealed class Integrators
         log($"[OpenCode] 配置目录: {host.DataDir}");
         var (rc, stdout, stderr) = RunZeroXScript("opencode-core", "install-opencode.ps1",
             $"-ConfigDir \"{host.DataDir}\" -SourcePrompt \"{prompt}\"", log);
-        if (rc != 0) return new IntegrationResult(false, "OpenCode 指令写入失败（退出码 " + rc + "）。", stderr);
+        if (rc != 0) return new IntegrationResult(false, "OpenCode 指令写入失败（退出码 " + rc + "）。", stderr, false, "script_failed", "检查 PowerShell 执行策略与 OpenCode 目录写权限，或在日志中查看 install-opencode.ps1 的详细报错");
         var check = CheckOpenCode(_ => { });
         return check.Success
             ? new IntegrationResult(true, "OpenCode 集成就绪（AGENTS.md 已写入托管指令块），新开 OpenCode 会话即可使用。", "备份位于 " + Path.Combine(host.DataDir, "managed-prompts"))
@@ -354,7 +354,7 @@ internal sealed class Integrators
         log($"[ZCode] 配置目录: {host.DataDir}");
         var (rc, stdout, stderr) = RunZeroXScript("zcode-core", "install-zcode.ps1",
             $"-ZcodeHome \"{host.DataDir}\" -SourcePrompt \"{prompt}\"", log);
-        if (rc != 0) return new IntegrationResult(false, "ZCode 指令写入失败（退出码 " + rc + "）。", stderr);
+        if (rc != 0) return new IntegrationResult(false, "ZCode 指令写入失败（退出码 " + rc + "）。", stderr, false, "script_failed", "检查 ~/.zcode 写权限与 PowerShell 执行策略，或在日志中查看 install-zcode.ps1 的详细报错");
         var check = CheckZcode(_ => { });
         return check.Success
             ? new IntegrationResult(true, "ZCode 集成就绪（AGENTS.md 已写入托管指令块），新开 ZCode 会话即可使用。", "备份位于 " + host.DataDir)
@@ -409,7 +409,7 @@ internal sealed class Integrators
             coreDir, null, log, 90_000);
         if (!string.IsNullOrWhiteSpace(stderr)) log($"[Claude] stderr: {stderr.Trim()}");
         if (rc != 0)
-            return new IntegrationResult(false, "Claude Code 指令写入失败（install-claude.ps1 退出码 " + rc + "）。", stderr);
+            return new IntegrationResult(false, "Claude Code 指令写入失败（install-claude.ps1 退出码 " + rc + "）。", stderr, false, "script_failed", "检查 ~/.claude 写权限与 PowerShell 执行策略，或在日志中查看 install-claude.ps1 的详细报错");
 
         var check = CheckClaude(_ => { });
         if (!check.Success) return new IntegrationResult(false, "Claude Code 指令脚本已执行，但落盘校验未通过。", stdout);
@@ -467,7 +467,7 @@ internal sealed class Integrators
 
         // 1.2 准备 Node 与离线补丁助手
         if (!_store.EnsureNodeRuntime(log))
-            return new IntegrationResult(false, "缺少 Node.js 依赖，请先到「依赖环境」页一键安装依赖包。");
+            return new IntegrationResult(false, "缺少 Node.js 依赖，请先到「依赖环境」页一键安装依赖包。", "", false, "missing_runtime", "依赖页勾选 Node.js 一键安装，或设置工具目录指向含 node\node.exe 的目录后重试");
         _store.EnsureDshHelper();
 
         Directory.CreateDirectory(profileDir);
@@ -603,7 +603,7 @@ internal sealed class Integrators
                     $"DSH 插件已铺设，但宿主补丁未完全就位（applied={applied}, pending={pending}）。",
                     stderr);
             }
-            return new IntegrationResult(false, "DSH 离线宿主补丁执行失败，请确认 DeepSeek Harness 已完全关闭后重试。", stderr);
+            return new IntegrationResult(false, "DSH 离线宿主补丁执行失败，请确认 DeepSeek Harness 已完全关闭后重试。", stderr, false, "host_patch_failed", "完全退出 DSH（含托盘进程）后点「一键集成」重试；若仍失败用「导出诊断日志」查看补丁引擎输出");
         }
 
         SaveStamp("dsh", host);

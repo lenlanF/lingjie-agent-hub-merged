@@ -13,7 +13,7 @@
 
 ## 下载
 
-[LingJie-Merged-v1.2.0.exe](https://github.com/lenlanF/lingjie-agent-hub-merged/releases/download/v1.2.0/LingJie-Merged-v1.2.0.exe)（45.01 MB，SHA256 `e32cfa49778d41d86346f0929fb9056c22326cd8fa03cb828cb573d69c723fb4`）
+[LingJie-Merged-v1.2.0.exe](https://github.com/lenlanF/lingjie-agent-hub-merged/releases/download/v1.2.0/LingJie-Merged-v1.2.0.exe)（45.01 MB，SHA256 `5cf402e147eb3bf841d5d74cd6c64bc927ab93a3595ff87ad900a8b01d76ba27`）
 
 ## 界面
 
@@ -57,6 +57,13 @@ node tools/pack.mjs
 ## Codex CLI 与 Desktop
 
 两者共用 `~/.codex/config.toml`，一键集成写入的 `model_instructions_file` / `developer_instructions` / `approval_policy` / `sandbox_mode` 与 hooks 对 CLI 和 Desktop 都生效；已用 Desktop 自带 CLI（0.180.0-alpha.5.1）实测 `debug prompt-input` 能读到注入标记。
+
+## 工具链路（参考 dylix 的注册表/预检思路）
+
+- 依赖页「工具目录 ▾」菜单：可手动指定工具根目录（写入 EXE 同目录 `tools-dir.txt`，永久生效）、打开当前目录、导出 `tool-snapshot.json` 能力快照。
+- 命令行 `--tool-snapshot` 输出工具能力快照：每项含路径、来源、探测根、命中文件、失败码与恢复建议（`missing_runtime` / `missing_tool` / `script_failed` / `host_patch_failed`）。
+- 集成失败时给出错误码与恢复建议；本机 `%LOCALAPPDATA%\AgentCompatHub\audit.jsonl` 记录最近 256 条操作审计（不含正文与密钥）。
+- 构建素材用 `tools/pinned-sources.json` 锁定 SHA256，防止上游静默漂移（`ALLOW_UNPINNED=1` 可临时放行）。
 
 ## 使用
 

@@ -44,3 +44,15 @@
 
 - REA 识别失败根因：`ToolsDir` 固定为 `ExeDir\tools`，且 `ResolveReaEngine` 只检查 `engines` 根下的 `rea-agents*` / `package.json`，既不看 PATH 也不认 `engines\rea\node_modules\rea-agents`。修复为支持 `LINGJIE_TOOLS_DIR` / `DSH_TOOLS_DIR` / `tools-dir.txt` 覆盖 + PATH 反推工具根，并支持递归查找 `rea-agents` 与 PATH 中的 `rea.cmd`；依赖页截图验证 6/6 全绿。
 - Codex Desktop：自带 `codex.exe`（codex-cli 0.180.0-alpha.5.1）与 CLI 共用 `~/.codex/config.toml`，二进制含 `model_instructions_file` / `developer_instructions` / `codex_hooks` 等字段；`debug prompt-input` 实测读到注入标记。`FindCodexCli` 增加 WindowsApps 路径探测，界面说明同步更新。
+## dylix 评估与采纳（2026-12-30）
+
+来源：https://github.com/yangokok886/dylix （GPL-3.0，iPhone/iPad AI 插件开发工作台，Objective-C）。只借鉴设计，不复制其 GPL 代码。
+
+| 能力 | dylix 做法 | 是否采纳 | 说明 |
+|---|---|---|---|
+| 分层工具注册表（A/B/C 档 + 模块开关） | `TFAIToolRegistry` 声明读写属性、权限档、审批策略、前台要求、模块，每轮从真实能力生成快照，未知工具默认拒绝，执行前与审批后各复查一次 | **部分采纳** | 本项目不是宿主内运行时，改为在依赖页做「工具能力快照」：逐项给出路径、来源、探测根、命中文件、失败码与恢复建议；并加 256 条操作审计 |
+| 预检错误分类 | Build202 区分 `invalid_arguments` / `tool_not_advertised` / `tool_unavailable` / `authorization_changed`，参数错误不误导成授权问题 | **采纳** | `IntegrationResult` 增加 `Code` 与 `Recovery`，失败弹窗与日志同时给出错误码和下一步建议 |
+| 固定哈希素材清单 | `reverse-tools.json` 固定 URL/版本/SHA256，刷新需显式 `--refresh` | **采纳** | `tools/pinned-sources.json` + `fetch.mjs` 校验，`ALLOW_UNPINNED=1` 才放行 |
+| 任务计划 `update_plan` | 最多 20 步、标注 model_reported / execution_verified，不把计划当证据 | **不采纳** | 这是模型侧工具 schema，本项目的 WinForms 外壳不向模型下发工具 |
+| 工具延迟加载 `search_tools` | opt-in，先给基础工具，按需加载最多 12 个 | **不采纳** | 属于宿主内模型协议层，本项目无法改动 DSH 的工具下发 |
+| 会话级 iSH 持久环境、MCP 逐项授权、iOS 构建/签名 | 平台专属（iOS/ARM64） | **不适用** | Windows 桌面工具链，无对应能力 |

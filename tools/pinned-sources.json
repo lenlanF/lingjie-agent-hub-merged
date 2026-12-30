@@ -1,0 +1,14 @@
+{
+  "LingJie-v1.0.9.exe": {
+    "url": "https://github.com/Wraithborn/lingjie-agent-hub/releases/download/v1.0.9/LingJie-v1.0.9.exe",
+    "sha256": "b7cb191795eec87f44a4f6e471504c9c840f835e97198a3d03da3b7405d147fa"
+  },
+  "minglink.zip": {
+    "url": "https://codeload.github.com/Minglink/dsh-infinite-gen-n/zip/refs/heads/main",
+    "sha256": ""
+  },
+  "zerox.zip": {
+    "url": "https://codeload.github.com/1276486/ZERO-X-Bypass-Jailbreak/zip/refs/heads/main",
+    "sha256": ""
+  }
+}

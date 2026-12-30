@@ -2,9 +2,16 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
+import crypto from 'node:crypto'
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const CACHE = path.join(ROOT, '.cache')
+const PINNED = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools', 'pinned-sources.json'), 'utf8'))
+const allowUnpinned = process.env.ALLOW_UNPINNED === '1'
+
+function sha256(file) {
+  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+}
 fs.mkdirSync(CACHE, { recursive: true })
 
 const LINGJIE_EXE = path.join(CACHE, 'LingJie-v1.0.9.exe')
@@ -16,10 +23,19 @@ const REPOS = {
 }
 
 function download(url, dst) {
-  if (fs.existsSync(dst) && fs.statSync(dst).size > 1024) { console.log('[fetch] 已存在，跳过', path.basename(dst)); return }
+  const name = path.basename(dst)
+  const pin = PINNED[name]
+  if (fs.existsSync(dst) && fs.statSync(dst).size > 1024) {
+    if (pin && pin.sha256 && sha256(dst) !== pin.sha256 && !allowUnpinned)
+      throw new Error('[fetch] 哈希不符（缓存被改动或上游变更）: ' + name + '，请核对后重下或设 ALLOW_UNPINNED=1')
+    console.log('[fetch] 已存在，跳过', name)
+    return
+  }
   console.log('[fetch] 下载', url)
   execFileSync('curl', ['-sL', '--retry', '3', '-o', dst, url], { stdio: 'inherit' })
   if (!fs.existsSync(dst) || fs.statSync(dst).size < 1024) throw new Error('下载失败: ' + url)
+  if (pin && pin.sha256 && sha256(dst) !== pin.sha256 && !allowUnpinned)
+    throw new Error('[fetch] 哈希不符（上游漂移/篡改）: ' + name + '，期望 ' + pin.sha256 + '，实际 ' + sha256(dst))
 }
 
 function unzip(zip, dir) {

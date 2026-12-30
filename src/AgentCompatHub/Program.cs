@@ -34,6 +34,13 @@ internal static class Program
 
         using (store)
         {
+            if (args.Contains("--tool-snapshot"))
+            {
+                string outFile = Path.Combine(Path.GetDirectoryName(exePath)!, "tool-snapshot.json");
+                File.WriteAllText(outFile, ToolChain.SnapshotJson(store), new UTF8Encoding(false));
+                return 0;
+            }
+
             if (args.Contains("--self-check"))
             {
                 var sb = new StringBuilder();
