@@ -236,7 +236,15 @@ window.__ModuleLoader__.load({
             : (r.failed > 0
                 ? `：写入 ${r.applied} 条，失败 ${r.failed} 条`
                 : `：新写入 ${r.applied || 0} 条，本来就位 ${r.already || 0} 条`)
-          setNote({ text: `${okText || label}${detail}`, bad: Number(r.failed || 0) > 0 || (Array.isArray(r.errors) && r.errors.length > 0) })
+          let text = `${okText || label}${detail}`
+          if (Array.isArray(r.errors) && r.errors.length > 0) text += `；${r.errors.join('；')}`
+          if (r.restartRequired) {
+            const armed = r.swap && (r.swap.scheduled || r.swap.pending || r.swap.manualQuit || (r.swap.handoff && ['ready', 'waiting_for_quit', 'waiting_for_unlock'].includes(r.swap.handoff.phase)))
+            text += armed
+              ? '；换包助手已就绪：请完全退出 DSH（托盘退出），助手会自动挪走旧包；之后手动重新打开 DSH 即加载已写入补丁的宿主。'
+              : '；请完全退出 DSH 后重开以完成换包。'
+          }
+          setNote({ text, bad: Number(r.failed || 0) > 0 || (Array.isArray(r.errors) && r.errors.length > 0) || r.ok === false })
           if (!result.status) await load()
         } catch (caught) {
           setNote({ text: `${label}失败：${String(caught && caught.message || caught)}`, bad: true })
@@ -283,7 +291,7 @@ window.__ModuleLoader__.load({
         : '包含两类：1）下方未开启的可选补丁；2）当前宿主已不含旧锚点、引擎自动跳过的补丁（属正常现象，不影响生效）。'
       const percent = total > 0 ? Math.min(100, Math.round((applied / total) * 100)) : 0
       const skills = status ? Math.max(status.skills.dshHome, status.skills.agents) : 0
-      const allDone = total > 0 && pending === 0
+      const allDone = total > 0 && pending === 0 && !p.sealedOutdated
 
       return h('div', {
         style: {
@@ -362,7 +370,7 @@ window.__ModuleLoader__.load({
               border: `1px solid ${allDone ? OK : WARN}`,
               borderRadius: 20, padding: '4px 9px', marginLeft: 'auto'
             }
-          }, allDone ? '宿主补丁全部就位' : (total === 0 ? '尚未扫描到宿主' : `还有 ${pending} 条待应用`))
+          }, allDone ? '宿主补丁全部就位' : (p.sealedOutdated ? 'DSH 已更新，需重新应用' : (total === 0 ? '尚未扫描到宿主' : `还有 ${pending} 条待应用`)))
         ),
         h('div', { style: { height: 5, borderRadius: 3, background: FAINT, marginTop: 12, overflow: 'hidden' } },
           h('div', { style: { width: `${percent}%`, height: '100%', background: allDone ? OK : CYAN, borderRadius: 3, transition: 'width 240ms ease' } })
@@ -372,6 +380,15 @@ window.__ModuleLoader__.load({
           : h('div', { style: { fontSize: 11, color: WARN, marginTop: 8 } },
             p.error ? `补丁引擎没就绪：${p.error}` : (p.missingAiBase || '还没定位到已安装的 DSH 程序本体。桌面版启动一次后点「应用」重试。'))
         ),
+        p.aiBase && p.sealedOutdated
+          ? h('div', { style: { fontSize: 11.5, color: WARN, marginTop: 6 } }, '检测到 DSH 已更新：请点「应用」重新解包并写入补丁（DSH 启动后也会自动尝试）。')
+          : null,
+        p.aiBase && p.restartRequired && !p.sealedOutdated
+          ? h('div', { style: { fontSize: 11.5, color: ['ready','waiting_for_quit','waiting_for_unlock','starting','moving'].includes(p.swapPhase) ? CYAN : WARN, marginTop: 6 } },
+            ['ready','waiting_for_quit','waiting_for_unlock','starting','moving'].includes(p.swapPhase)
+              ? '换包助手已就绪：请完全退出 DSH（托盘退出），助手会自动挪走旧包；之后手动重新打开 DSH 即加载新宿主。'
+              : (p.swapPhase === 'failed' ? '换包助手启动失败：请再点一次「应用」重试。' : '宿主已解包并写入补丁，请再点一次「应用」安排换包，然后完全退出重开。'))
+          : null,
 
         // ── 四项统计（实时悬浮说明） ────────────────────────────────────
         h('div', { style: { display: 'flex', gap: 10, marginBottom: 14, flexWrap: 'wrap' } },

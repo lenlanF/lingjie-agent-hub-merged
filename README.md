@@ -13,7 +13,7 @@
 
 ## 下载
 
-[LingJie-Merged-v1.3.0.exe](https://github.com/lenlanF/lingjie-agent-hub-merged/releases/download/v1.3.0/LingJie-Merged-v1.3.0.exe)（45.03 MB，SHA256 `120f17c2066be987cd528d30fcc1ff99d53d4dc3f47ceb9f5c9d9c96b9944ad3`）
+[LingJie-Merged-v1.3.0.exe](https://github.com/lenlanF/lingjie-agent-hub-merged/releases/download/v1.3.0/LingJie-Merged-v1.3.0.exe)（45.09 MB，SHA256 `b187547b5e87a86b2e86a4c91fa7b3b4eaa49005815c2bc383b6264e05d15899`）
 
 ## 界面
 
@@ -108,6 +108,16 @@ DSH 的插件管理器在更新其它插件时会跑 pnpm；pnpm 会把没写进
 - **DSH 本体更新后**：profile（`%DSH_HOME%/profiles/desktop`）不在安装目录里，更新不会删掉它；link 依赖与 lockfile 一致，加载器照常解析到 `vendor/dsh-reverse-suite`；零界插件启动时会自动检查并重打宿主补丁（`autoApplyPatches` 默认开启）。如果新版本改动了宿主内部结构导致补丁失配，用本工具「一键集成 DSH」重跑即可（会重新同步插件、链接与补丁，并同步 pnpm-lock）。
 - 旧版装在 `node_modules/dsh-reverse-suite` 的环境：再次执行「一键集成 DSH」会自动迁移到上述结构（移动实体、写 link 依赖、pnpm install）。
 
+## DSH 本体更新后显示「尚未扫描到宿主 / 写入 0」怎么办
+
+DSH 新版把宿主收进了 `resources/app.asar`，不再保留解包目录 `resources/app`。零界旧版调用补丁引擎时没传「应用」模式、也没指定当前宿主，于是引擎枚举到 0 个宿主：界面显示 `0 / 0 条已写入宿主`、`尚未扫描到宿主`，点「应用」也只会写回 0 条。这不是组件坏了，组件仍为 12/12。
+
+现已修复：
+
+- 零界点「应用」或启动自动修复时，会先让补丁引擎把 `resources/app.asar` 解包到 `resources/app`，再对当前宿主写入补丁；写完后面板显示 `64 / 64 条已写入宿主`（随版本略有差异，以引擎统计为准）。
+- 写入成功且 `app.asar` 还在时，会自动启动**换包助手**：它等你完全退出 DSH（含托盘），把 `app.asar` 改名为 `.purge-*.bak` 备份；之后你**手动重新打开** DSH，Electron 找不到 asar 就会加载已打补丁的 `resources/app`。助手不会自动重启程序，也不会替你退出 DSH。
+- DSH 自更新会放入新的 `app.asar`，而 `resources/app` 可能还是上一版。启动时和面板会比对解包标记与当前 `app.asar` 指纹，发现不一致就判为未就绪并自动重新解包、重打补丁、重新安排换包；面板会提示「DSH 已更新，需重新应用」。若自动没跑，点一次「应用」即可，不用重装。
+- 换包助手用随包编译的原生 `lingjie-asar-handoff.exe`（由 `tools/integrate.mjs` 从 `windows-asar-handoff.cs` + `tools/patches/lingjie-asar-handoff.cs` 编译进载荷），由系统 WMI 脱离 DSH 的作业启动，避免 DSH 退出时把助手一起带走；同时修掉了上游未编译源码版用 WMI 启动 PowerShell 时被拒或参数被单引号包坏的毛病。
 ## 使用
 
 1. 双击 EXE，左侧选目标端，点「一键集成」。

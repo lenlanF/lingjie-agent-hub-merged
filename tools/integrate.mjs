@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 // 把各上游的『优秀部分』叠加到 lingjie 基座载荷上（同质判定见 INTEGRATION.md）
 import fs from 'node:fs'
 import path from 'node:path'
@@ -77,6 +78,19 @@ console.log('[integrate] DSH 插件更新地址已改指 ' + NEW_REPO)
 
 // ---- 3b. 面板与会话胶囊修复（浅色主题可见性 + 会话内一键启停） ----
 copyFile(path.join(ROOT, 'tools', 'patches', 'client.js'), path.join(PAYLOAD, 'dsh', 'plugin', 'client.js'))
+copyFile(path.join(ROOT, 'tools', 'patches', 'patches.js'), path.join(PAYLOAD, 'dsh', 'plugin', 'lib', 'patches.js'))
+copyFile(path.join(ROOT, 'tools', 'patches', 'windows-asar-handoff.js'), path.join(PAYLOAD, 'dsh', 'plugin', 'vendor', 'dsh-purge-community', 'lib', 'windows-asar-handoff.js'))
+// ---- 3c. 编译原生换包助手（WMI 无法在受作业约束的宿主里启动 powershell.exe，改用原生 exe） ----
+const purgeLib = path.join(PAYLOAD, 'dsh', 'plugin', 'vendor', 'dsh-purge-community', 'lib');
+const csc = process.env.CSC_EXE || 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe';
+if (fs.existsSync(csc)) {
+  const helperOut = path.join(purgeLib, 'lingjie-asar-handoff.exe');
+  const compiled = spawnSync(csc, ['-nologo', '-target:exe', '-out:' + helperOut, '-r:System.Web.Extensions.dll', '-r:System.Core.dll', path.join(purgeLib, 'windows-asar-handoff.cs'), path.join(ROOT, 'tools', 'patches', 'lingjie-asar-handoff.cs')], { encoding: 'utf8' });
+  if (compiled.status !== 0 || !fs.existsSync(helperOut)) throw new Error('换包助手编译失败: ' + (compiled.stdout || '') + (compiled.stderr || ''));
+  console.log('[integrate] 原生换包助手已编译: ' + helperOut);
+} else {
+  console.log('[integrate] 未找到 csc.exe，保留已有 lingjie-asar-handoff.exe（若不存在则换包会退回到系统 PowerShell 路径）');
+}
 copyFile(path.join(ROOT, 'tools', 'patches', 'lingjie-preset-engine-index.js'), path.join(ENGINE, 'index.js'))
 copyFile(path.join(ROOT, 'tools', 'patches', 'preset-rows.js'), path.join(ENGINE, 'preset-rows.js'))
 console.log('[integrate] DSH 面板配色、会话启停开关与预设兼容修复已应用')
