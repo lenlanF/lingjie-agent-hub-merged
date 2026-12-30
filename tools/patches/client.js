@@ -7,7 +7,7 @@ window.__ModuleLoader__.load({
   factory (require) {
     const React = require('react')
     const h = React.createElement
-    const { useCallback, useEffect, useState } = React
+    const { useCallback, useEffect, useRef, useState } = React
 
     const SUITE = '/reverse-suite'
     const PAGE_KEY = 'dsh-reverse-suite'
@@ -467,6 +467,11 @@ window.__ModuleLoader__.load({
       const [hasUpdate, setHasUpdate] = useState(false)
       const [enabled, setEnabled] = useState(true)
       const [toggling, setToggling] = useState(false)
+      const [menuOpen, setMenuOpen] = useState(false)
+      const [lab, setLab] = useState(null)
+      const [labBusy, setLabBusy] = useState(false)
+      const [panelOpen, setPanelOpen] = useState(false)
+      const boxRef = useRef(null)
 
       const load = useCallback(async () => {
         try {
@@ -487,6 +492,16 @@ window.__ModuleLoader__.load({
 
       useEffect(() => { load() }, [load])
 
+      // 点击外部关闭菜单
+      useEffect(() => {
+        if (!menuOpen) return
+        const onDown = (e) => {
+          if (boxRef.current && !boxRef.current.contains(e.target)) setMenuOpen(false)
+        }
+        document.addEventListener('mousedown', onDown)
+        return () => document.removeEventListener('mousedown', onDown)
+      }, [menuOpen])
+
       const toggle = useCallback(async () => {
         if (toggling) return
         setToggling(true)
@@ -501,52 +516,101 @@ window.__ModuleLoader__.load({
         } catch {} finally { setToggling(false) }
       }, [enabled, toggling])
 
-      const [panelOpen, setPanelOpen] = useState(false)
+      const fetchLab = useCallback(async () => {
+        try {
+          const r = await fetch('/seep-workbench/api', { credentials: 'same-origin' })
+          if (!r.ok) { setLab(null); return }
+          const d = await r.json()
+          setLab(d && d.lab ? d.lab : null)
+        } catch { setLab(null) }
+      }, [])
+
+      useEffect(() => { if (menuOpen) fetchLab() }, [menuOpen, fetchLab])
+
+      const toggleLab = useCallback(async () => {
+        if (labBusy) return
+        setLabBusy(true)
+        try {
+          const next = !(lab && lab.injecting)
+          const res = await fetch('/seep-workbench/api', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ action: 'lab', active: next, enabled: true })
+          })
+          const d = await res.json().catch(() => null)
+          if (d && d.lab) setLab(d.lab)
+        } catch {} finally { setLabBusy(false) }
+      }, [lab, labBusy])
 
       const openPanel = useCallback(() => {
-        // 宿主侧栏行的真实 DOM 是 button[aria-label="零界"]（见 PanelRow.tsx），
-        // 老选择器找的 [data-slot="sidebar.panellist"] 在渲染器里并不存在。
+        setMenuOpen(false)
+        // 宿主侧栏行的真实 DOM 是 button[aria-label="零界"]（见 PanelRow.tsx）
         const candidates = Array.from(document.querySelectorAll('button[aria-label]'))
           .filter((b) => (b.getAttribute('aria-label') || '').trim() === '零界')
         for (const b of candidates) {
           if (b.offsetParent !== null && typeof b.click === 'function') { b.click(); return }
         }
-        // 侧栏折叠 / 面板未固定时，直接弹出独立配置浮层，保证一定能打开
         setPanelOpen(true)
       }, [])
 
       const tone = failed ? BAD : (!enabled ? DIM : (hasUpdate ? OK : CYAN))
       const statusText = failed ? '零界状态未知' : (!enabled ? '零界已停用' : (hasUpdate ? '零界有更新' : (`零界已启用 · ${skills === null ? '载入中' : skills + ' 项技能'}`)))
+      const labOn = Boolean(lab && lab.injecting)
 
-      return h('div', { style: { display: 'inline-flex', alignItems: 'center', gap: 4, marginRight: 6 } },
+      const menuItem = (label, stateText, on, busy, fn, tip) => h('button', {
+        type: 'button', role: 'menuitemcheckbox', 'aria-checked': on, disabled: busy, title: tip, onClick: fn,
+        style: {
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+          padding: '6px 10px', borderRadius: 6, border: 'none', textAlign: 'left',
+          background: on ? 'rgba(2,132,199,0.12)' : 'transparent', color: INK,
+          fontSize: 12, fontWeight: 500, cursor: busy ? 'progress' : 'pointer', opacity: busy ? 0.6 : 1
+        }
+      },
+      h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } },
+        h('span', { style: { width: 8, height: 8, borderRadius: 4, background: on ? OK : '#94a3b8' } }),
+        label),
+      h('span', { style: { fontSize: 11, color: on ? OK : DIM, whiteSpace: 'nowrap' } }, busy ? '...' : stateText))
+
+      return h('div', { ref: boxRef, style: { position: 'relative', display: 'inline-flex', alignItems: 'center', marginRight: 6 } },
         h('button', {
           type: 'button',
-          'aria-label': '零界开关',
-          title: `${statusText} · 点击${enabled ? '停用' : '启用'}零界（热生效）`,
-          onClick: toggle,
-          disabled: toggling,
-          'aria-checked': enabled,
-          role: 'switch',
+          'aria-label': '零界与 Lab 总闸',
+          'aria-haspopup': 'menu',
+          'aria-expanded': menuOpen,
+          title: `${statusText} · 点击选择零界 / Lab 总闸`,
+          onClick: () => setMenuOpen((v) => !v),
           style: {
             display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
             width: 28, height: 26, padding: 0, borderRadius: 8,
             border: `1px solid ${tone}`, background: enabled ? 'rgba(2,132,199,0.10)' : 'rgba(100,116,139,0.12)',
-            color: tone, cursor: toggling ? 'progress' : 'pointer', opacity: toggling ? 0.6 : 1
+            color: tone, cursor: 'pointer'
           }
         },
-        h(Mark, { size: 16, muted: !enabled })
-        ),
-        h('button', {
-          type: 'button',
-          title: '打开零界配置面板（宿主补丁与可选补丁开关）',
-          onClick: openPanel,
-          style: {
-            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-            width: 26, height: 26, padding: 0, borderRadius: 13,
-            border: `1px solid ${LINE}`, background: CARD, color: DIM,
-            fontFamily: FONT, fontSize: 12, fontWeight: 700, lineHeight: 1, cursor: 'pointer'
-          }
-        }, '⚙'),
+        h(Mark, { size: 16, muted: !enabled })),
+        menuOpen
+          ? h('div', {
+              role: 'menu',
+              'aria-label': '零界与 Lab 总闸',
+              style: {
+                position: 'absolute', left: 0, bottom: 34, zIndex: 100000,
+                minWidth: 200, padding: 6, borderRadius: 10, border: `1px solid ${LINE}`,
+                background: CARD, boxShadow: '0 10px 30px rgba(15,23,42,0.25)',
+                display: 'flex', flexDirection: 'column', gap: 2
+              }
+            },
+            menuItem('零界', enabled ? '已启用' : '已停用', enabled, toggling, toggle, '切换零界（热生效）'),
+            menuItem('Lab 总闸', lab === null ? '不可用' : (labOn ? '已开启' : '已关闭'), labOn, labBusy, toggleLab, 'Seep 逆向工作台 Lab 模式（只影响当前会话）'),
+            h('div', { style: { height: 1, background: LINE, margin: '4px 0' } }),
+            h('button', {
+              type: 'button', role: 'menuitem', onClick: openPanel,
+              style: {
+                textAlign: 'left', padding: '6px 10px', borderRadius: 6, border: 'none',
+                background: 'transparent', color: INK, fontSize: 12, cursor: 'pointer'
+              }
+            }, '打开零界配置面板')
+          )
+          : null,
         panelOpen
           ? h('div', {
               role: 'dialog',

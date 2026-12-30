@@ -32,6 +32,17 @@ if (Test-Path $seepIdx) {
   }
 }
 
+# 去掉 seep-lab 单独注册的会话栏 Lab 按钮：Lab 总闸已整合进零界图标菜单
+$seepClient = Join-Path $Dir 'packages\seep-lab\lib\client.js'
+if (Test-Path $seepClient) {
+  $cc = [IO.File]::ReadAllText($seepClient)
+  if ($cc.Contains('conversation.input.right')) {
+    $pattern = '(?s)      // 入口〇：输入框右侧的 Lab 开关.*?ctx\.slots\.register\(\s*\{ name: ''conversation\.input\.right'', id: `\$\{NS\}-lab`, order: 20 \},\s*LabToggle,\s*\),\s*\);\r?\n'
+    $new = [regex]::Replace($cc, $pattern, "      // Lab 开关已整合进零界图标菜单，不再单独注册 conversation.input.right`r`n")
+    if ($new -ne $cc) { [IO.File]::WriteAllText($seepClient, $new, [Text.UTF8Encoding]::new($false)); Write-Host '[Seep] 已移除单独 Lab 按钮（整合进零界图标菜单）' }
+  }
+}
+
 # DSH 0.4.0-rc.1 自带 dsh.cmd 指向不存在的 app.asar 路径；转发生成指向解包 cli.js 并显式传 resources\runtime
 $install = if ($env:DSH_INSTALL_DIR) { $env:DSH_INSTALL_DIR } else { Join-Path $env:ProgramFiles 'DeepSeek Harness' }
 $exe = Join-Path $install 'DeepSeek Harness.exe'
@@ -77,6 +88,16 @@ $env:SEEP_PYTHON = $venvPy
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Dir 'setup\install-python.ps1')
 & $venvPy (Join-Path $Dir 'setup\dsh-plugin-setup.py') --profile $Profile --root $Dir
 if ($LASTEXITCODE -ne 0) { throw "dsh-plugin-setup.py 失败（退出码 $LASTEXITCODE）" }
+
+# pnpm 可能以副本安装 seep-lab：把带补丁的 lib 文件同步进 profile 副本
+$seepLibSrc = Join-Path $Dir 'packages\seep-lab\lib'
+$seepLibDst = Join-Path $dshHome "profiles\$Profile\node_modules\seep-lab\lib"
+if ((Test-Path $seepLibSrc) -and (Test-Path $seepLibDst)) {
+  foreach ($fn in @('index.js','client.js')) {
+    $a = Join-Path $seepLibSrc $fn; $b = Join-Path $seepLibDst $fn
+    if ((Test-Path $a) -and ((Test-Path $b) -eq $false -or (Get-FileHash $a).Hash -ne (Get-FileHash $b).Hash)) { Copy-Item $a $b -Force; Write-Host "[Seep] 已同步修补后的 $fn 到 profile 副本" }
+  }
+}
 
 # pnpm 会把未在 package.json 里的零界插件移到 .ignored，并剪掉 vendor 组件链接：移回并补齐链接
 $nm = Join-Path $dshHome "profiles\$Profile\node_modules"

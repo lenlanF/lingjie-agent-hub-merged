@@ -98,3 +98,9 @@
 - 根因：pnpm add 会剪掉未写入 package.json dependencies 的 vendor junction（lingjie 的 12 个组件靠 junction 挂载）。
 - 修复：`InstallSeep` 第 4 步扩展为遍历 `dsh-reverse-suite/vendor`（含 @scope 子目录）补齐全部缺失 junction，实测恢复后 12/12 就绪；`tools/deploy-seep.ps1` 同步更新。
 - 会话栏的绿色「Lab」按钮来自 Seep（seep-lab）的 `conversation.input.right` 槽位（`${NS}-lab`，Lab 总闸开关：绿=已进入 lab 模式，灰=未进入），属 Seep 正常 UI，不是零界的；不需要可在 Seep 设置页或面板里关掉对应功能。
+## 输入框图标整合 Lab 总闸（2026-12-30 晚）
+
+- 需求：Seep 的 Lab 总闸不再单独占一个图标，与零界图标合并，点击后可选「零界」「Lab 总闸」或两者同时开启。
+- 实现：`tools/patches/client.js` 的 SuiteChip 改为单图标 + 弹出菜单（`menuitemcheckbox` 两项：零界走 `/genn/scope` 的 `enabled` 开关；Lab 总闸读写 `/seep-workbench/api` 的 `{action:'lab', active, enabled}`，并显示 `injecting` 状态）；去掉原 ⚙ 独立按钮，改为菜单里的「打开零界配置面板」。
+- 移除 seep-lab 自带的 `conversation.input.right` Lab 按钮注册（仓库源码 + profile 副本同步修改；`InstallSeep` 与 `tools/deploy-seep.ps1` 增加去按钮补丁，且安装后会把带补丁的 `index.js`/`client.js` 同步进 profile 副本，防 pnpm 复制安装导致补丁丢失）。
+- 验证：DSH Web UI 快照显示输入区只剩 `button "零界与 Lab 总闸"`，不再有独立 Lab 按钮；`/seep-workbench/api` 返回 `{ok:true, lab:{enabled:true, injecting:false,...}}`；seep 状态文件 150 技能、`has apkseep=true`。

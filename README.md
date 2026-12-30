@@ -13,7 +13,7 @@
 
 ## 下载
 
-[LingJie-Merged-v1.3.0.exe](https://github.com/lenlanF/lingjie-agent-hub-merged/releases/download/v1.3.0/LingJie-Merged-v1.3.0.exe)（45.03 MB，SHA256 `cdb70a4fabc8682994ac5b666352969ebdde4760938fbbbd4bae46a9974cdbf5`）
+[LingJie-Merged-v1.3.0.exe](https://github.com/lenlanF/lingjie-agent-hub-merged/releases/download/v1.3.0/LingJie-Merged-v1.3.0.exe)（45.03 MB，SHA256 `483c3f6e67f12132334ccfb41751beb9d1d1ce3498874251ecb7bb8728bd8c46`）
 
 ## 界面
 
@@ -34,7 +34,7 @@
 ## v1.2.0 界面修复
 
 - 零界宿主状态页改为固定高对比浅色配色：修复「应用」按钮黑底黑字、可选补丁开关在浅色主题下看不见的问题。
-- 会话输入栏的「零界」胶囊缩为纯图标一键启停开关（点击即停/即用，约 0.8 秒热生效），旁边「⚙」按钮打开配置面板；修复「零界·深度模式」预设引用宿主已移除的 workflow 行导致的 BROKEN 报错。
+- 会话输入栏只保留一个零界图标：点击弹出菜单，可分别开关「零界」与「Lab 总闸」（可同时选），并提供「打开零界配置面板」；Seep 单独注册的 Lab 按钮已移除（菜单整合）；修复「零界·深度模式」预设引用宿主已移除的 workflow 行导致的 BROKEN 报错。
 
 ## 更多可用项目（评估后推荐，未直接内置）
 

@@ -859,6 +859,24 @@ internal sealed class Integrators
         }
         catch (Exception ex) { log("[Seep] providerName 补丁提示：" + ex.Message); }
 
+        // 1c) 去掉 seep-lab 单独注册的会话栏 Lab 按钮：Lab 总闸已整合进零界图标菜单（点击零界图标选 零界 / Lab 总闸）
+        try
+        {
+            string seepClient = Path.Combine(dir, "packages", "seep-lab", "lib", "client.js");
+            if (File.Exists(seepClient))
+            {
+                string cc = File.ReadAllText(seepClient, Encoding.UTF8);
+                const string labBlock = "      // 入口〇：输入框右侧的 Lab 开关（模型选择器左边）。\n      // 只挂这一处：曾经也挂过 conversation.hero.options，结果页面上出现两个按钮。\n      const LabToggle = makeLabToggle();\n      ctx.slots.inject('conversation.input.right', () =>\n        ctx.slots.register(\n          { name: 'conversation.input.right', id: `${NS}-lab`, order: 20 },\n          LabToggle,\n        ),\n      );\n";
+                if (cc.Contains(labBlock))
+                {
+                    cc = cc.Replace(labBlock, "      // Lab 开关已整合进零界图标菜单，不再单独注册 conversation.input.right\n");
+                    File.WriteAllText(seepClient, cc, new UTF8Encoding(false));
+                    log("[Seep] 已移除 seep-lab 单独的 Lab 按钮（整合进零界图标菜单）");
+                }
+            }
+        }
+        catch (Exception ex) { log("[Seep] Lab 按钮整合补丁提示：" + ex.Message); }
+
         // 2) 生成 dsh.cmd 转发脚本（Seep 的 dsh-plugin-setup.py 需要 PATH 里有 dsh）
         string? dshBin = EnsureDshCliShim(log);
         string dshHome = HostLocator.ResolveDshHome();
@@ -925,6 +943,26 @@ internal sealed class Integrators
             return new IntegrationResult(false, "Seep DSH 插件安装失败（退出码 " + rc + "）。", stdout + "\n" + stderr,
                 false, "script_failed",
                 "查看日志中的 dsh-plugin-setup.py 输出；可手动进入 " + dir + " 运行 python setup/dsh-plugin-setup.py --profile " + profile);
+
+        // 3b) pnpm 可能以副本（而非硬链接）安装 seep-lab：把带修复补丁的 lib 文件同步进 profile 副本
+        try
+        {
+            string seepLibSrc = Path.Combine(dir, "packages", "seep-lab", "lib");
+            string seepLibDst = Path.Combine(dshHome, "profiles", profile, "node_modules", "seep-lab", "lib");
+            if (Directory.Exists(seepLibSrc) && Directory.Exists(seepLibDst))
+            {
+                foreach (string fn in new[] { "index.js", "client.js" })
+                {
+                    string a = Path.Combine(seepLibSrc, fn), b = Path.Combine(seepLibDst, fn);
+                    if (File.Exists(a) && (!File.Exists(b) || new FileInfo(a).Length != new FileInfo(b).Length || !File.ReadAllText(a).Equals(File.ReadAllText(b))))
+                    {
+                        File.Copy(a, b, true);
+                        log($"[Seep] 已把修补后的 {fn} 同步到 profile 中的 seep-lab 副本");
+                    }
+                }
+            }
+        }
+        catch (Exception ex) { log("[Seep] 同步 seep-lab 副本提示：" + ex.Message); }
 
         // 4) pnpm 会剪掉未写入 package.json 的零界 vendor 组件链接（dsh-reverse-suite 本身也可能被移到 .ignored）：全部补回
         try
