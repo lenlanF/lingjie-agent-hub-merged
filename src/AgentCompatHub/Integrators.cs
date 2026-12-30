@@ -507,12 +507,17 @@ internal sealed class Integrators
             log("[DSH] 检测到已有插件环境与 pnpm-lock.yaml，跳过依赖树覆盖（100% 保留原有插件）");
         }
 
-        log("[DSH] 正在部署零界独立扩展包...");
-        string pluginDir = Path.Combine(nodeModules, "dsh-reverse-suite");
+        log("[DSH] 正在部署零界独立扩展包（实体放 profile\\vendor，避免被 pnpm prune 移走）...");
+        string vendorRoot = Path.Combine(profileDir, "vendor");
+        Directory.CreateDirectory(vendorRoot);
+        string pluginDir = Path.Combine(vendorRoot, "dsh-reverse-suite");
         if (Directory.Exists(pluginDir))
         {
             Directory.Delete(pluginDir, true);
         }
+        // 清理旧版放在 node_modules 里的实体内核（否则 pnpm 会把它移进 .ignored）
+        string legacyPluginDir = Path.Combine(nodeModules, "dsh-reverse-suite");
+        try { if (Directory.Exists(legacyPluginDir) || File.Exists(legacyPluginDir)) { if (IsReparsePoint(legacyPluginDir)) Directory.Delete(legacyPluginDir, false); else Directory.Delete(legacyPluginDir, true); } } catch { }
         var rPlug = _store.ExtractTree("dsh/plugin/", pluginDir);
         files += rPlug.Files;
 
@@ -554,6 +559,9 @@ internal sealed class Integrators
         {
             File.WriteAllText(Path.Combine(profileDir, "cordis.yml"), "[]\n", new UTF8Encoding(false));
         }
+
+        // 1.6b 用 pnpm install 把 link: 依赖写入 pnpm-lock.yaml 并生成符号链接（幂等）
+        SyncDshLinkDeps(profileDir, log);
 
         // 无损增量合并 cordis.patch.yml：完整保留用户原有全部插件配置与模型渠道，绝不整文件覆写
         string cordisPatchPath = Path.Combine(profileDir, "cordis.patch.yml");
@@ -688,6 +696,11 @@ internal sealed class Integrators
         if (Directory.Exists(pluginDir))
         {
             try { Directory.Delete(pluginDir, true); } catch { }
+        }
+        string vendorPluginDir = Path.Combine(profileDir, "vendor", "dsh-reverse-suite");
+        if (Directory.Exists(vendorPluginDir))
+        {
+            try { Directory.Delete(vendorPluginDir, true); } catch { }
         }
 
         // 精准还原 package.json 与 cordis.patch.yml（完整恢复用户原本已安装的第三方插件与模型配置）
@@ -2830,6 +2843,63 @@ Write-Output $targets.Count
         }
     }
 
+    private void EnsureFallbackLinks(string profileDir, Action<string> log)
+    {
+        try
+        {
+            string nm = Path.Combine(profileDir, "node_modules");
+            var map = new Dictionary<string, string>
+            {
+                ["dsh-reverse-suite"] = "vendor/dsh-reverse-suite",
+                ["dsh-purge-community"] = "vendor/dsh-reverse-suite/vendor/dsh-purge-community",
+                ["@agentmax/dsh-plugin-session-delete"] = "vendor/dsh-reverse-suite/vendor/@agentmax/dsh-plugin-session-delete",
+                ["dsh-rea"] = "vendor/dsh-reverse-suite/vendor/dsh-rea",
+                ["dsh-archive-trash"] = "vendor/dsh-reverse-suite/vendor/dsh-archive-trash",
+                ["@liustack/modlens"] = "vendor/dsh-reverse-suite/vendor/@liustack/modlens",
+                ["dsh-workspace-control"] = "vendor/dsh-reverse-suite/vendor/dsh-workspace-control",
+                ["ds-harness-remote"] = "vendor/dsh-reverse-suite/vendor/ds-harness-remote",
+                ["dsh-rea-toggle"] = "vendor/dsh-reverse-suite/vendor/dsh-rea-toggle",
+                ["lingjie-preset-engine"] = "vendor/dsh-reverse-suite/vendor/lingjie-preset-engine"
+            };
+            int made = 0;
+            foreach (var kv in map)
+            {
+                string link = Path.Combine(nm, kv.Key.Replace('/', Path.DirectorySeparatorChar));
+                string target = Path.Combine(profileDir, kv.Value.Replace('/', Path.DirectorySeparatorChar));
+                if (Directory.Exists(link) || File.Exists(link) || !Directory.Exists(target)) continue;
+                Directory.CreateDirectory(Path.GetDirectoryName(link)!);
+                if (TryJunction(link, target) || TryCopyDir(target, link)) made++;
+            }
+            if (made > 0) log($"[DSH] 已手工建立 {made} 个零界 link 依赖 junction");
+        }
+        catch (Exception ex) { log("[DSH] 手工 junction 兜底提示：" + ex.Message); }
+    }
+
+    private void SyncDshLinkDeps(string profileDir, Action<string> log)
+    {
+        try
+        {
+            var host = HostLocator.LocateDsh(_dshManualDir);
+            if (string.IsNullOrEmpty(host.InstallDir)) return;
+            string exe = Path.Combine(host.InstallDir, "DeepSeek Harness.exe");
+            if (!File.Exists(exe)) exe = host.ExePath;
+            string pnpm = Path.Combine(host.InstallDir, "resources", "runtime", "primary-runtime", "dependencies", "pnpm", "bin", "pnpm.mjs");
+            if (string.IsNullOrEmpty(exe) || !File.Exists(exe) || !File.Exists(pnpm)) { log("[DSH] 未找到 DSH 自带 pnpm，跳过 pnpm-lock 同步，改用手工 junction 兜底"); EnsureFallbackLinks(profileDir, log); return; }
+            var env = new Dictionary<string, string> { ["ELECTRON_RUN_AS_NODE"] = "1" };
+            string modulesYaml = Path.Combine(profileDir, "node_modules", ".modules.yaml");
+            if (File.Exists(modulesYaml))
+            {
+                var mm = Regex.Match(File.ReadAllText(modulesYaml, Encoding.UTF8), "\"storeDir\"\\s*:\\s*\"([^\"]+)\"");
+                if (mm.Success)
+                    RunProcess(exe, $"--expose-internals \"{pnpm}\" config set store-dir \"{mm.Groups[1].Value}\" --global", profileDir, env, null, 60_000);
+            }
+            log("[DSH] 正在同步 pnpm link 依赖（写入 pnpm-lock.yaml 并生成 node_modules 链接）...");
+            var (rc, outp, errp) = RunProcess(exe, $"--expose-internals \"{pnpm}\" install --no-frozen-lockfile", profileDir, env, log, 300_000);
+            if (rc != 0) { log("[DSH] pnpm install 提示（退出码 " + rc + "），改用手工 junction 兜底：" + FirstLine(errp)); EnsureFallbackLinks(profileDir, log); }
+        }
+        catch (Exception ex) { log("[DSH] pnpm link 同步提示：" + ex.Message); }
+    }
+
     private static string MergeDshManifest(string existingPath, string version, Action<string>? log = null)
     {
         var ser = new JavaScriptSerializer();
@@ -2852,8 +2922,26 @@ Write-Output $targets.Count
         var deps = (root.TryGetValue("dependencies", out var dObj) && dObj is Dictionary<string, object> dMap)
             ? new Dictionary<string, object>(dMap)
             : new Dictionary<string, object>();
-        deps.Remove("dsh-reverse-suite");
-        deps.Remove("lingjie-preset-engine");
+        // 零界本体与 vendor 组件必须声明为 link: 本地依赖：否则插件管理器运行 pnpm 时会把未声明包 prune 到 .ignored
+        // （dsh-reverse-suite 被挪走、组件链接被剪掉）。link: 指向 profile/vendor，pnpm 会保留它们并写入 pnpm-lock.yaml，
+        // DSH 本体更新或其它插件更新后依赖仍完整，加载不受影响。
+        var linkDeps = new Dictionary<string, string>
+        {
+            ["dsh-reverse-suite"] = "link:./vendor/dsh-reverse-suite",
+            ["dsh-purge-community"] = "link:./vendor/dsh-reverse-suite/vendor/dsh-purge-community",
+            ["@agentmax/dsh-plugin-session-delete"] = "link:./vendor/dsh-reverse-suite/vendor/@agentmax/dsh-plugin-session-delete",
+            ["dsh-rea"] = "link:./vendor/dsh-reverse-suite/vendor/dsh-rea",
+            ["dsh-archive-trash"] = "link:./vendor/dsh-reverse-suite/vendor/dsh-archive-trash",
+            ["@liustack/modlens"] = "link:./vendor/dsh-reverse-suite/vendor/@liustack/modlens",
+            ["dsh-workspace-control"] = "link:./vendor/dsh-reverse-suite/vendor/dsh-workspace-control",
+            ["ds-harness-remote"] = "link:./vendor/dsh-reverse-suite/vendor/ds-harness-remote",
+            ["dsh-rea-toggle"] = "link:./vendor/dsh-reverse-suite/vendor/dsh-rea-toggle",
+            ["lingjie-preset-engine"] = "link:./vendor/dsh-reverse-suite/vendor/lingjie-preset-engine"
+        };
+        foreach (var kv in linkDeps)
+        {
+            if (!deps.ContainsKey(kv.Key)) deps[kv.Key] = kv.Value;
+        }
         root["dependencies"] = deps;
 
         var dshObj = (root.TryGetValue("dsh", out var o1) && o1 is Dictionary<string, object> m1) ? m1 : new Dictionary<string, object>();
@@ -2875,7 +2963,7 @@ Write-Output $targets.Count
         dshObj["profile"] = profObj;
         root["dsh"] = dshObj;
 
-        log?.Invoke($"[DSH] 已无损挂载零界到 dsh.profile.bundles（原有 {deps.Count} 项插件依赖与 pnpm-lock.yaml 零改动）");
+        log?.Invoke($"[DSH] 已无损挂载零界到 dsh.profile.bundles 与 dependencies(link:)，随后同步 pnpm-lock.yaml");
         return ser.Serialize(root);
     }
 

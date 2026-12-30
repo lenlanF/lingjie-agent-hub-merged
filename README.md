@@ -13,7 +13,7 @@
 
 ## 下载
 
-[LingJie-Merged-v1.3.0.exe](https://github.com/lenlanF/lingjie-agent-hub-merged/releases/download/v1.3.0/LingJie-Merged-v1.3.0.exe)（45.03 MB，SHA256 `483c3f6e67f12132334ccfb41751beb9d1d1ce3498874251ecb7bb8728bd8c46`）
+[LingJie-Merged-v1.3.0.exe](https://github.com/lenlanF/lingjie-agent-hub-merged/releases/download/v1.3.0/LingJie-Merged-v1.3.0.exe)（45.03 MB，SHA256 `120f17c2066be987cd528d30fcc1ff99d53d4dc3f47ceb9f5c9d9c96b9944ad3`）
 
 ## 界面
 
@@ -96,6 +96,17 @@ node tools/pack.mjs
 - **只开 Lab**（预设=standard + 零界关 + Lab 总闸 on）：只想用 Seep 逆向工作台，不想让零界的提示词/改写介入。
 - **都关**（预设=standard + 零界关 + Lab 关）：原生 DSH。
 - 注意：零界总开关关掉时，即使会话选了「零界·深度模式」预设，零界引擎也不会激活；Lab 总闸与零界互相独立，不随零界开关变化。
+
+## DSH 插件依赖保护（防止 pnpm 把零界移走 / DSH 更新后失效）
+
+DSH 的插件管理器在更新其它插件时会跑 pnpm；pnpm 会把没写进 `package.json` 的目录当成“多余包” prune 掉——以前这会把 `node_modules/dsh-reverse-suite` 移进 `node_modules/.ignored`，并剪掉它挂的 7 个组件链接（表现为「组件 5/12」）。现在这样处理：
+
+- 零界本体实体放在 `profiles/desktop/vendor/dsh-reverse-suite/`（不再放在 node_modules 里当裸目录），12 个组件仍在它的 `vendor/` 下。
+- profile 的 `package.json` 的 `dependencies` 里为「零界本体 + 7 个组件 + lingjie-preset-engine」写了 10 条 `link:./vendor/dsh-reverse-suite/...` 本地依赖；集成时用 DSH 自带 pnpm 执行 `pnpm install --no-frozen-lockfile`，把这些 link 依赖写进 `pnpm-lock.yaml` 并由 pnpm 生成符号链接。
+- 这样 pnpm install / add / prune 都会把它们当作正式依赖保留，不会再被移到 `.ignored`。
+- 找不到 pnpm 时退回手工 junction（`EnsureFallbackLinks`），仍可加载。
+- **DSH 本体更新后**：profile（`%DSH_HOME%/profiles/desktop`）不在安装目录里，更新不会删掉它；link 依赖与 lockfile 一致，加载器照常解析到 `vendor/dsh-reverse-suite`；零界插件启动时会自动检查并重打宿主补丁（`autoApplyPatches` 默认开启）。如果新版本改动了宿主内部结构导致补丁失配，用本工具「一键集成 DSH」重跑即可（会重新同步插件、链接与补丁，并同步 pnpm-lock）。
+- 旧版装在 `node_modules/dsh-reverse-suite` 的环境：再次执行「一键集成 DSH」会自动迁移到上述结构（移动实体、写 link 依赖、pnpm install）。
 
 ## 使用
 

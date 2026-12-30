@@ -107,3 +107,10 @@
 ## 文档补充：三个开关的场景说明（2026-12-30）
 
 已在 README 增加「三个开关怎么配合」一节：零界·深度模式 Agent 预设（会话级，决定是否挂载零界引擎）、零界总开关（全局 enabled，关掉则任何会话都不激活）、Lab 总闸（Seep 自己的会话级 lab 模式，控制纪律注入与敏感词改写）。并列出全部开启、只开零界、只开 Lab、都关四种组合及注意事项（零界总开关关掉时选深度模式预设也不生效；Lab 与零界互相独立）。
+## DSH 插件被 pnpm prune 的根治方案（2026-12-30）
+
+- 现象：插件管理器更新其它插件时运行 pnpm，把未在 package.json 声明的 node_modules/dsh-reverse-suite 移进 .ignored，并剪掉 7 个未声明的 vendor 组件链接（@agentmax/dsh-plugin-session-delete、dsh-rea、dsh-archive-trash、@liustack/modlens、dsh-workspace-control、ds-harness-remote、dsh-rea-toggle）。
+- 根因：pnpm 的 prune 只保留 package.json/lockfile 里声明的依赖；零界原本以「裸目录 + junction」方式存在，不在依赖树里。
+- 方案（已在真机验证）：实体移到 `profiles/desktop/vendor/dsh-reverse-suite`；`package.json` 增加 10 条 `link:./vendor/dsh-reverse-suite/...`（本体 + 7 组件 + lingjie-preset-engine）；用 DSH 自带 pnpm 执行 `pnpm install --no-frozen-lockfile`（先按 `.modules.yaml` 的 storeDir 对齐全局 store-dir），lockfile 写入 `link:` 版本、node_modules 生成符号链接。验证：再次 `pnpm install --frozen-lockfile` 与 `pnpm prune` 后 13 个包仍在，`.ignored` 无零界；插件列表 reverse-suite 仍为 active。
+- 代码改动：`IntegrateDsh` 把载荷解到 vendor 并清理 node_modules 旧实体；`MergeDshManifest` 写 link 依赖；`SyncDshLinkDeps` 对齐 store 并跑 pnpm install；`EnsureFallbackLinks` 在无 pnpm 时建 junction 兜底；`RevertDsh` 同时删 vendor 实体。
+- DSH 本体更新：profile 在 DSH 安装目录之外，更新不会动 profile；link 依赖 + lockfile 一致 → 插件继续被解析加载；零界插件启动时（autoApplyPatches 默认 true 且补丁未就绪）自动重打宿主补丁。若新宿主版本结构变化导致补丁失配，点本工具「一键集成 DSH」重跑即可（新版本插件同步、链接与补丁重新同步）。
