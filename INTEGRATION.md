@@ -92,3 +92,9 @@
 - 实跑中修掉的坑：① pnpm store 在 C: 而 profile 在 E:，报 `ERR_PNPM_UNEXPECTED_STORE`，用 pnpm 全局 `store-dir` 对齐既有 store 解决；② DSH 0.4.0-rc.1 自带 `dsh.cmd` 指向不存在的 `app.asar` 路径，改为生成 `dsh-shim.mjs` 调 `runDesktopCli(resources\runtime)`；③ seep-lab 的 SkillFilesystem 默认 providerName 与宿主默认 `filesystem` 同名冲突，技能注册不上，改为 `seep-filesystem`；④ pnpm 把未写入 package.json 的 `dsh-reverse-suite` 挪进 `.ignored`，装完自动移回。
 - 校验：`python setup/verify-dsh.py --profile desktop --json` → `{"earned":102,"total":102,"rate":100}`，`missing: []`；状态文件 `~/.dsh/seep-workbench.status.json` 技能数 150（含 apkseep 等）。
 - 上述修复已写进 `Integrators.InstallSeep` 与 `tools/deploy-seep.ps1`，重新安装可复现。
+### 后续修复（2026-12-30 下午）
+
+- 现象：Seep 安装后零界面板「组件 5/12」，缺失 `@agentmax/dsh-plugin-session-delete`、`dsh-rea`、`dsh-archive-trash`、`@liustack/modlens`、`dsh-workspace-control`、`ds-harness-remote`、`dsh-rea-toggle` 7 项。
+- 根因：pnpm add 会剪掉未写入 package.json dependencies 的 vendor junction（lingjie 的 12 个组件靠 junction 挂载）。
+- 修复：`InstallSeep` 第 4 步扩展为遍历 `dsh-reverse-suite/vendor`（含 @scope 子目录）补齐全部缺失 junction，实测恢复后 12/12 就绪；`tools/deploy-seep.ps1` 同步更新。
+- 会话栏的绿色「Lab」按钮来自 Seep（seep-lab）的 `conversation.input.right` 槽位（`${NS}-lab`，Lab 总闸开关：绿=已进入 lab 模式，灰=未进入），属 Seep 正常 UI，不是零界的；不需要可在 Seep 设置页或面板里关掉对应功能。

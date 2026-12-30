@@ -926,15 +926,42 @@ internal sealed class Integrators
                 false, "script_failed",
                 "查看日志中的 dsh-plugin-setup.py 输出；可手动进入 " + dir + " 运行 python setup/dsh-plugin-setup.py --profile " + profile);
 
-        // 4) pnpm 会把未写进 package.json 的零界插件 dsh-reverse-suite 移到 .ignored：移回来
+        // 4) pnpm 会剪掉未写入 package.json 的零界 vendor 组件链接（dsh-reverse-suite 本身也可能被移到 .ignored）：全部补回
         try
         {
             string nm = Path.Combine(dshHome, "profiles", profile, "node_modules");
             string ignored = Path.Combine(nm, ".ignored", "dsh-reverse-suite");
             string live = Path.Combine(nm, "dsh-reverse-suite");
             if (Directory.Exists(ignored) && !Directory.Exists(live)) { Directory.Move(ignored, live); log("[Seep] 已把被 pnpm 移走的 dsh-reverse-suite 移回 node_modules"); }
+            string vendor = Path.Combine(live, "vendor");
+            int relinked = 0;
+            if (Directory.Exists(vendor))
+            {
+                foreach (string vdir in Directory.GetDirectories(vendor))
+                {
+                    string name = Path.GetFileName(vdir);
+                    if (name.StartsWith("@"))
+                    {
+                        foreach (string sub in Directory.GetDirectories(vdir))
+                        {
+                            string link = Path.Combine(nm, name, Path.GetFileName(sub));
+                            if (Directory.Exists(link)) continue;
+                            Directory.CreateDirectory(Path.GetDirectoryName(link)!);
+                            if (TryJunction(link, sub) || TryCopyDir(sub, link)) relinked++;
+                        }
+                    }
+                    else
+                    {
+                        string link = Path.Combine(nm, name);
+                        if (Directory.Exists(link)) continue;
+                        if (TryJunction(link, vdir) || TryCopyDir(vdir, link)) relinked++;
+                    }
+                }
+                if (relinked > 0) log($"[Seep] 已恢复被 pnpm 剪掉的 {relinked} 个零界组件链接");
+            }
         }
-        catch (Exception ex) { log("[Seep] 恢复 dsh-reverse-suite 提示：" + ex.Message); }
+        catch (Exception ex) { log("[Seep] 恢复零界组件链接提示：" + ex.Message); }
+
         // 5) 把 Seep 技能同步进 DSH 默认技能目录，确保注册表可见
         try
         {
@@ -2735,6 +2762,8 @@ Write-Output $targets.Count
         try { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }
         catch { return false; }
     }
+
+    private static bool TryCopyDir(string src, string dst) { try { CopyDirectory(src, dst); return Directory.Exists(dst); } catch { return false; } }
 
     private static bool TryJunction(string link, string target)
     {

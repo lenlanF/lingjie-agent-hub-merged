@@ -78,11 +78,30 @@ $env:SEEP_PYTHON = $venvPy
 & $venvPy (Join-Path $Dir 'setup\dsh-plugin-setup.py') --profile $Profile --root $Dir
 if ($LASTEXITCODE -ne 0) { throw "dsh-plugin-setup.py 失败（退出码 $LASTEXITCODE）" }
 
-# pnpm 会把未在 package.json 里的零界插件移到 .ignored：移回
+# pnpm 会把未在 package.json 里的零界插件移到 .ignored，并剪掉 vendor 组件链接：移回并补齐链接
 $nm = Join-Path $dshHome "profiles\$Profile\node_modules"
 $ignored = Join-Path $nm '.ignored\dsh-reverse-suite'
 $live = Join-Path $nm 'dsh-reverse-suite'
 if ((Test-Path $ignored) -and -not (Test-Path $live)) { Move-Item $ignored $live; Write-Host '[Seep] 已恢复 dsh-reverse-suite' }
+$vendor = Join-Path $live 'vendor'
+if (Test-Path $vendor) {
+  $relinked = 0
+  foreach ($vd in Get-ChildItem -LiteralPath $vendor -Directory) {
+    if ($vd.Name.StartsWith('@')) {
+      foreach ($sub in Get-ChildItem -LiteralPath $vd.FullName -Directory) {
+        $link = Join-Path (Join-Path $nm $vd.Name) $sub.Name
+        if (Test-Path $link) { continue }
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $link) | Out-Null
+        New-Item -ItemType Junction -Path $link -Target $sub.FullName | Out-Null; $relinked++
+      }
+    } else {
+      $link = Join-Path $nm $vd.Name
+      if (Test-Path $link) { continue }
+      New-Item -ItemType Junction -Path $link -Target $vd.FullName | Out-Null; $relinked++
+    }
+  }
+  if ($relinked -gt 0) { Write-Host "[Seep] 已恢复被 pnpm 剪掉的 $relinked 个零界组件链接" }
+}
 
 # 把 Seep 技能复制进 DSH 默认技能目录
 foreach ($sd in @((Join-Path $Dir 'Tool\skill'), (Join-Path $Dir 'Tool\skill\safe-skills'))) {
