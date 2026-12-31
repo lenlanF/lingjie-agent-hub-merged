@@ -1,6 +1,6 @@
 # 零界 · 整合版（LingJie-Merged）
 
-以 [lingjie-agent-hub](https://github.com/Wraithborn/lingjie-agent-hub) v1.0.9 的 WinForms 界面与集成器为基座，整合其他开源项目的有效内容形成的自有版本。
+以 [lingjie-agent-hub](https://github.com/Wraithborn/lingjie-agent-hub) v1.0.11 的 WinForms 界面与集成器为基座，整合其他开源项目的有效内容形成的自有版本。
 
 - 外壳：C# WinForms 单文件 EXE，界面沿用零界（左侧八端导航 + 信息卡 + 一键集成/校验/还原/导出日志）。
 - 九端：DeepSeek Harness、WorkBuddy、Antigravity、Codex CLI、Claude Code、豆包桌面端、OpenCode、ZCode、Trae。
@@ -13,12 +13,23 @@
 
 ## 下载
 
-[LingJie-Merged-v1.3.0.exe](https://github.com/lenlanF/lingjie-agent-hub-merged/releases/download/v1.3.0/LingJie-Merged-v1.3.0.exe)（45.09 MB，SHA256 `b187547b5e87a86b2e86a4c91fa7b3b4eaa49005815c2bc383b6264e05d15899`）
+[LingJie-Merged-v1.3.0.exe](https://github.com/lenlanF/lingjie-agent-hub-merged/releases/download/v1.3.0/LingJie-Merged-v1.3.0.exe)（45.31 MB，SHA256 `6eb5fe9d68955fc7d6542b943f8342e022a4a24ab97a0c96440959901e775857`）
 
 ## 界面
 
 左侧依次为 DeepSeek Harness、WorkBuddy、Antigravity、Codex CLI、Claude Code、豆包桌面端、OpenCode、ZCode、Trae、依赖环境与工具。每端都有「一键集成 / 校验状态 / 选目录 / 还原 / 打开程序」。
 
+## 上游零界 v1.0.10 / v1.0.11 同步（2026-12-31）
+
+上游 v1.0.9 之后发了 v1.0.10、v1.0.11 两版，并把两项修复推到 main（未发 release）。实际对比 v1.0.9 与 v1.0.11 的内嵌载荷：
+
+- **Antigravity（agy-core）**：改动最大——104 个文件修改、125 个新文件，重构为「零改盘双引擎」（高覆盖走全量+原生侧边栏+CLOUD_CODE_URL，低覆盖走零改盘内存重锚），新增多开实例同步、PreToolUse 放行、旧代理升级前先停、streaming/标题请求旁路等。`agy-zh` 未变。
+- **Codex（codex-core）**：`general.md` 与 `cyber.md` 升级到 GPT-6.3 Astra 专属双预设内核（2.6KB→约 21KB），加防静默反转契约。
+- **豆包（doubao-core）**：`contract.md` 加防静默反转约束；`doubao_tool.py` 校验新增 CDP 云端记忆实时回读 `cloudLiveVerified`。
+- **DSH（dsh）**：载荷只把插件版本从 1.0.9 改成 1.0.11，引擎/补丁器/技能/预设均未变；DSH 相关变化在 C# 集成器：遇到 `Legacy permission migration` / `missing backup` 时给出官方安装包覆盖修复指引。
+- **外壳（C#）**：Integrators 更新版本指纹并接入 Antigravity 零改盘逻辑与多开同步；MainForm 版本号解析支持 `+` 后缀；main 上两项后续修复（已合入）：`PayloadStore` 在 AppData 不可写时自动回退到 EXE 同目录 `.lingjie-data` 或临时目录 `LingJieHub`；解包前清只读属性、旧 `.log` 被占用安全跳过、权限错误给出提权/杀软提示。
+
+本整合版已跟随同步：直接替换了未改动过的 `agy-core`、`codex-core`、`doubao-core` 三套载荷，`dsh/plugin/package.json` 升到 1.0.11，C# 合并了上游全部相关改动；同时保留本整合版原有全部自定义内容（DSH 密封宿主补丁修复、Seep 工作台、Claude/OpenCode/ZCode/Trae 四端、Minglink 引擎内容、pnpm link 防清理等）。上游 DSH 插件 `client.js` 仅有一行版本号差异，本整合版的面板与图标整合改动未受影响。
 ## v1.3.0 新增（吸收诛冬 / 海鸥 / hermes-seagull / dylix）
 
 - **海鸥 5 个技能移植**：`seagull-exploit`、`seagull-game-hack`、`seagull-license-security`、`seagull-pentest`、`seagull-reverse` 补上 YAML frontmatter，进入共享技能库（DSH 技能目录，随集成同步到 WorkBuddy 等端）。
@@ -53,7 +64,7 @@
 node tools/build.mjs
 # 或分步：
 node tools/fetch.mjs
-python tools/extract_payload.py .cache/LingJie-v1.0.9.exe .cache/payload.zip
+python tools/extract_payload.py .cache/LingJie-v1.0.11.exe .cache/payload.zip
 mkdir -p .cache/payload && tar -xf .cache/payload.zip -C .cache/payload
 node tools/integrate.mjs
 dotnet publish src/AgentCompatHub/AgentCompatHub.csproj -c Release -o dist/base --nologo

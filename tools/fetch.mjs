@@ -14,8 +14,8 @@ function sha256(file) {
 }
 fs.mkdirSync(CACHE, { recursive: true })
 
-const LINGJIE_EXE = path.join(CACHE, 'LingJie-v1.0.9.exe')
-const LINGJIE_URL = process.env.LINGJIE_EXE_URL || 'https://github.com/Wraithborn/lingjie-agent-hub/releases/download/v1.0.9/LingJie-v1.0.9.exe'
+const LINGJIE_EXE = path.join(CACHE, 'LingJie-v1.0.11.exe')
+const LINGJIE_URL = process.env.LINGJIE_EXE_URL || 'https://github.com/Wraithborn/lingjie-agent-hub/releases/download/v1.0.11/LingJie-v1.0.11.exe'
 
 const REPOS = {
   minglink: ['Minglink/dsh-infinite-gen-n', 'main'],

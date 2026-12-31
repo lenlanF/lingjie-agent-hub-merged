@@ -1440,7 +1440,7 @@ internal sealed class MainForm : Form
     {
         static int[] ParseVer(string s)
         {
-            string clean = (s ?? "").Trim().TrimStart('v', 'V');
+            string clean = (s ?? "").Trim().TrimStart('v', 'V').TrimEnd('+');
             int dash = clean.IndexOf('-');
             if (dash > 0) clean = clean.Substring(0, dash);
             return clean.Split('.').Select(seg => int.TryParse(seg, out int n) ? n : 0).ToArray();
@@ -1461,6 +1461,13 @@ internal sealed class MainForm : Form
     {
         const string changelogText =
 @"=== 零界 (LingJie) 版本更新说明 ===
+
+【上游 v1.0.11 同步】（Antigravity 零改盘双引擎 / Codex GPT-6.3 Astra / 豆包云端回读校验）
+1. Antigravity 重构为零改盘双引擎（全量 + 原生侧边栏 + CLOUD_CODE_URL 双保险，锚点覆盖率低时自动走零改盘）；新增多开实例同步、PreToolUse 放行、旧代理先停与 missing-pristine 兼容；verify 支持 --zero-patch 回退。
+2. Codex 端更新为 GPT-6.3 Astra 专属双预设（通用全能版 / 安全逆向版）与防静默反转内核。
+3. 豆包桌面端校验新增 CDP 云端记忆实时回读（cloudLiveVerified），核心契约新增防静默反转约束。
+4. DSH 离线补丁遇到 Legacy permission migration / missing backup 时给出官方安装包覆盖修复指引。
+5. 执行层新增持久目录自动回退（AppData 不可写时退到 exe 同目录或临时目录）、解包前清只读属性、旧日志占用跳过与权限错误中文提示。
 
 【v1.0.9】
 1. 修复 WorkBuddy 5.13.2 六轨自检 R1~R4 误报未写入（退出码 1）的问题：补齐 <task_routing> 任务路由核心规则块，实现 R1~R9 全绿通过。

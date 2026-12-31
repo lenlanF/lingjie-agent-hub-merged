@@ -86,8 +86,43 @@ internal sealed class PayloadStore : IDisposable
         _isLzma = isLzma;
         _edition = edition;
         _cacheSig = cacheSig;
+        PersistRoot = ResolveWritablePersistRoot(exeDir);
+    }
+
+    private static string ResolveWritablePersistRoot(string exeDir)
+    {
         string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        PersistRoot = Path.Combine(localAppData, "AgentCompatHub");
+        string[] candidates =
+        {
+            Path.Combine(localAppData, "AgentCompatHub"),
+            Path.Combine(exeDir, ".lingjie-data"),
+            Path.Combine(Path.GetTempPath(), "LingJieHub")
+        };
+
+        foreach (string dir in candidates)
+        {
+            if (IsDirectoryWritable(dir)) return dir;
+        }
+        return candidates[0];
+    }
+
+    private static bool IsDirectoryWritable(string root)
+    {
+        try
+        {
+            Directory.CreateDirectory(root);
+            string probeDir = Path.Combine(root, ".write-probe");
+            Directory.CreateDirectory(probeDir);
+            string probeFile = Path.Combine(probeDir, "ok.tmp");
+            File.WriteAllText(probeFile, "1", Encoding.UTF8);
+            File.Delete(probeFile);
+            Directory.Delete(probeDir, false);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public static bool TryOpen(string exePath, out PayloadStore? store, out string error)
@@ -583,8 +618,24 @@ internal sealed class PayloadStore : IDisposable
                 }
             }
 
-            entry.ExtractToFile(dest, true);
-            files++;
+            try
+            {
+                if (File.Exists(dest))
+                {
+                    try { File.SetAttributes(dest, FileAttributes.Normal); } catch { }
+                }
+                entry.ExtractToFile(dest, true);
+                files++;
+            }
+            catch (IOException) when (dest.EndsWith(".log", StringComparison.OrdinalIgnoreCase))
+            {
+                // 日志文件被旧后台进程占用时安全跳过，避免中断升级
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                throw new UnauthorizedAccessException(
+                    $"写入目录受阻（{dest}）：请点击左下角「以管理员重启（提权）」后重试；若仍报错，请检查杀毒软件/Windows Defender 是否拦截了 {targetRoot}。", ex);
+            }
         }
 
         return (files, backups);

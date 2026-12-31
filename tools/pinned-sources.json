@@ -10,5 +10,9 @@
   "zerox.zip": {
     "url": "https://codeload.github.com/1276486/ZERO-X-Bypass-Jailbreak/zip/refs/heads/main",
     "sha256": ""
+  },
+  "LingJie-v1.0.11.exe": {
+    "url": "https://github.com/Wraithborn/lingjie-agent-hub/releases/download/v1.0.11/LingJie-v1.0.11.exe",
+    "sha256": "10481bbaa5cdddca5bdbbd5fb56b9ca4c2d6b87813dabb9a789a5bac0aaee466"
   }
 }
